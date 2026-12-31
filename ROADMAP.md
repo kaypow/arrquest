@@ -84,10 +84,10 @@ Most `*arr` apps (Sonarr, Radarr, Lidarr, Readarr, Whisparr) share the **Servarr
 - [ ] Unified global search with media-type tabs (Movies, TV, Music, Books) enabled dynamically based on configured adapters
 
 ### Phase 6 — PWA Polish & Self-Hosting Packaging
-- [ ] Progressive Web App (PWA) manifest, icons, and offline/app-shell polish ("Add to Home Screen" on iOS & Android)
-- [ ] Single-container **Docker image** + `docker-compose.yml` template with persistent volume for DB/config
-- [ ] Health checks, structured logging, and backup/restore documentation
-- [ ] Security hardening (rate limiting, encrypted API keys at rest, CSRF/cookie hardening)
+- [x] Progressive Web App (PWA) manifest, icons, and offline/app-shell polish ("Add to Home Screen" on iOS & Android)
+- [x] Single-container **Docker image** + `docker-compose.yml` template with persistent volume for DB/config
+- [x] Health checks, structured logging, and backup/restore documentation
+- [x] Security hardening (rate limiting, encrypted API keys at rest, HTTP security headers & cookie hardening)
 
 ---
 

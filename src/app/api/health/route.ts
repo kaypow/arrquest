@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { logger } from "@/lib/logger";
+
+const STARTED_AT = Date.now();
 
 export async function GET() {
   try {
@@ -8,12 +11,17 @@ export async function GET() {
     return NextResponse.json({
       status: "ok",
       service: "arrquest",
+      version: "0.1.0",
+      db: "connected",
+      uptimeSeconds: Math.floor((Date.now() - STARTED_AT) / 1000),
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
-    console.error("Health check failed:", error);
+    logger.error("Health check failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
     return NextResponse.json(
-      { status: "error", message: "Database unreachable" },
+      { status: "error", db: "unreachable" },
       { status: 503 }
     );
   }
