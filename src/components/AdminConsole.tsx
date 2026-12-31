@@ -1,0 +1,727 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  CheckCircle2,
+  Clock,
+  Plus,
+  Save,
+  Server,
+  Shield,
+  Trash2,
+  Tv,
+} from "lucide-react";
+import { ADAPTER_CATALOG, type ServiceAdapterType } from "@/lib/adapters/types";
+import type {
+  EffectiveApprovalMode,
+  GlobalApprovalMode,
+  UserApprovalOverride,
+  UserRole,
+} from "@/lib/permissions";
+
+interface AdminUserRow {
+  id: number;
+  username: string;
+  email: string | null;
+  role: UserRole;
+  approval_override: UserApprovalOverride;
+  is_active: boolean;
+  effective_approval_mode: EffectiveApprovalMode;
+}
+
+interface ServiceRow {
+  id: number;
+  name: string;
+  adapter_type: ServiceAdapterType;
+  media_type: string;
+  base_url: string;
+  is_default: boolean;
+  is_enabled: boolean;
+}
+
+interface SettingsState {
+  approvalMode: GlobalApprovalMode;
+  plexServerUrl: string;
+  plexMachineId: string;
+  plexServerName: string;
+  hasTmdbApiKey: boolean;
+}
+
+type AdminTab = "approvals" | "plex" | "services";
+
+export function AdminConsole({ currentUserId }: { currentUserId: number }) {
+  const [tab, setTab] = useState<AdminTab>("approvals");
+  const [settings, setSettings] = useState<SettingsState>({
+    approvalMode: "manual",
+    plexServerUrl: "",
+    plexMachineId: "",
+    plexServerName: "",
+    hasTmdbApiKey: false,
+  });
+  const [tmdbApiKeyInput, setTmdbApiKeyInput] = useState("");
+  const [users, setUsers] = useState<AdminUserRow[]>([]);
+  const [services, setServices] = useState<ServiceRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const [newService, setNewService] = useState({
+    name: "Radarr",
+    adapterType: "radarr" as ServiceAdapterType,
+    baseUrl: "http://192.168.1.10:7878",
+    apiKey: "",
+    isDefault: true,
+  });
+
+  useEffect(() => {
+    let active = true;
+    async function fetchInitial() {
+      try {
+        const [settingsRes, usersRes, servicesRes] = await Promise.all([
+          fetch("/api/admin/settings"),
+          fetch("/api/admin/users"),
+          fetch("/api/admin/services"),
+        ]);
+
+        if (!active) return;
+
+        if (settingsRes.ok) {
+          setSettings(await settingsRes.json());
+        }
+        if (usersRes.ok) {
+          const uData = await usersRes.json();
+          setUsers(uData.users || []);
+        }
+        if (servicesRes.ok) {
+          const sData = await servicesRes.json();
+          setServices(sData.services || []);
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void fetchInitial();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function flash(type: "success" | "error", text: string) {
+    setFeedback({ type, text });
+    setTimeout(() => {
+      setFeedback((prev) => (prev?.text === text ? null : prev));
+    }, 4000);
+  }
+
+  async function handleGlobalApprovalMode(mode: GlobalApprovalMode) {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approvalMode: mode }),
+      });
+      if (!res.ok) throw new Error("Failed to update approval policy");
+      const updated = (await res.json()) as SettingsState;
+      setSettings(updated);
+      // Reload users so inherited effective modes reflect the new global default
+      const usersRes = await fetch("/api/admin/users");
+      if (usersRes.ok) {
+        const uData = await usersRes.json();
+        setUsers(uData.users || []);
+      }
+      flash(
+        "success",
+        mode === "manual"
+          ? "Global default switched to Manual Approval."
+          : "Global default switched to Auto-Approve."
+      );
+    } catch (err) {
+      flash("error", err instanceof Error ? err.message : "Update failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleUserUpdate(
+    userId: number,
+    patch: {
+      role?: UserRole;
+      approvalOverride?: UserApprovalOverride;
+      isActive?: boolean;
+    }
+  ) {
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, ...patch }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to update user");
+      }
+      setUsers((prev) =>
+        prev.map((u) => (u.id === userId ? (data.user as AdminUserRow) : u))
+      );
+      flash("success", `Updated permissions for ${data.user.username}.`);
+    } catch (err) {
+      flash("error", err instanceof Error ? err.message : "User update failed");
+    }
+  }
+
+  async function handleSavePlexSettings(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          plexServerName: settings.plexServerName,
+          plexServerUrl: settings.plexServerUrl,
+          plexMachineId: settings.plexMachineId,
+          ...(tmdbApiKeyInput.trim() ? { tmdbApiKey: tmdbApiKeyInput.trim() } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save settings");
+      setSettings(data);
+      setTmdbApiKeyInput("");
+      flash("success", "Plex & metadata settings saved.");
+    } catch (err) {
+      flash("error", err instanceof Error ? err.message : "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleAddService(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/services", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newService),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to add service");
+      setServices((prev) => [...prev, data.service as ServiceRow]);
+      setNewService((prev) => ({ ...prev, apiKey: "" }));
+      flash("success", `Added ${data.service.name} connection.`);
+    } catch (err) {
+      flash("error", err instanceof Error ? err.message : "Could not add service");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteService(id: number, name: string) {
+    const res = await fetch(`/api/admin/services?id=${id}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setServices((prev) => prev.filter((s) => s.id !== id));
+      flash("success", `Removed ${name}.`);
+    } else {
+      flash("error", `Failed to remove ${name}.`);
+    }
+  }
+
+  return (
+    <main className="page-shell">
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Admin Settings</h1>
+          <p className="page-subtitle">
+            Manage approval rules, Plex server access, and connected *arr
+            services.
+          </p>
+        </div>
+      </div>
+
+      <div className="tab-bar" role="tablist" aria-label="Admin sections">
+        <button
+          type="button"
+          role="tab"
+          id="tab-approvals"
+          aria-selected={tab === "approvals"}
+          className={`tab-btn ${tab === "approvals" ? "active" : ""}`}
+          onClick={() => setTab("approvals")}
+        >
+          <Shield size={15} />
+          <span>Approval Rules &amp; Users</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-plex"
+          aria-selected={tab === "plex"}
+          className={`tab-btn ${tab === "plex" ? "active" : ""}`}
+          onClick={() => setTab("plex")}
+        >
+          <Tv size={15} />
+          <span>Plex &amp; Metadata</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-services"
+          aria-selected={tab === "services"}
+          className={`tab-btn ${tab === "services" ? "active" : ""}`}
+          onClick={() => setTab("services")}
+        >
+          <Server size={15} />
+          <span>*arr Services</span>
+        </button>
+      </div>
+
+      {feedback && (
+        <div
+          className={`feedback-banner ${
+            feedback.type === "success" ? "feedback-success" : "feedback-error"
+          }`}
+          role="status"
+        >
+          {feedback.text}
+        </div>
+      )}
+
+      {loading ? (
+        <section className="panel">
+          <p style={{ color: "var(--text-secondary)" }}>Loading configuration…</p>
+        </section>
+      ) : null}
+
+      {!loading && tab === "approvals" && (
+        <>
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">Global Default Approval Mode</h2>
+                <p className="panel-desc">
+                  Applies to all standard users set to &ldquo;Inherit Global&rdquo;.
+                  Admins are always auto-approved.
+                </p>
+              </div>
+
+              <div className="mode-toggle-group" role="group" aria-label="Global approval mode">
+                <button
+                  type="button"
+                  id="btn-global-manual"
+                  disabled={saving}
+                  className={`mode-option ${
+                    settings.approvalMode === "manual" ? "selected-manual" : ""
+                  }`}
+                  onClick={() => handleGlobalApprovalMode("manual")}
+                >
+                  Manual Approval (Default)
+                </button>
+                <button
+                  type="button"
+                  id="btn-global-auto"
+                  disabled={saving}
+                  className={`mode-option ${
+                    settings.approvalMode === "auto" ? "selected-auto" : ""
+                  }`}
+                  onClick={() => handleGlobalApprovalMode("auto")}
+                >
+                  Auto-Approve All
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">Per-User Approval Rules</h2>
+                <p className="panel-desc">
+                  Override the global default for trusted friends or specific
+                  accounts.
+                </p>
+              </div>
+            </div>
+
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Role</th>
+                    <th>Approval Rule</th>
+                    <th>Effective Policy</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {users.map((u) => {
+                    const isSelf = u.id === currentUserId;
+                    return (
+                      <tr key={u.id}>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{u.username}</div>
+                          {u.email && (
+                            <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                              {u.email}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <select
+                            className="select"
+                            style={{ width: 120 }}
+                            disabled={isSelf}
+                            value={u.role}
+                            aria-label={`Role for ${u.username}`}
+                            onChange={(e) =>
+                              handleUserUpdate(u.id, {
+                                role: e.target.value as UserRole,
+                              })
+                            }
+                          >
+                            <option value="user">User</option>
+                            <option value="admin">Admin</option>
+                          </select>
+                        </td>
+                        <td>
+                          <select
+                            className="select"
+                            style={{ width: 185 }}
+                            disabled={u.role === "admin"}
+                            value={u.approval_override}
+                            aria-label={`Approval rule for ${u.username}`}
+                            onChange={(e) =>
+                              handleUserUpdate(u.id, {
+                                approvalOverride: e.target
+                                  .value as UserApprovalOverride,
+                              })
+                            }
+                          >
+                            <option value="inherit">
+                              Inherit Global ({settings.approvalMode})
+                            </option>
+                            <option value="auto">Always Auto-Approve</option>
+                            <option value="manual">Always Manual</option>
+                          </select>
+                        </td>
+                        <td>
+                          <span
+                            className={`badge ${
+                              u.effective_approval_mode === "auto"
+                                ? "badge-green"
+                                : "badge-amber"
+                            }`}
+                          >
+                            {u.effective_approval_mode === "auto" ? (
+                              <>
+                                <CheckCircle2 size={13} /> Auto-Approve
+                              </>
+                            ) : (
+                              <>
+                                <Clock size={13} /> Manual
+                              </>
+                            )}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+
+      {!loading && tab === "plex" && (
+        <section className="panel">
+          <div className="panel-header">
+            <div>
+              <h2 className="panel-title">Plex Media Server &amp; TMDB</h2>
+              <p className="panel-desc">
+                Used to verify server membership on sign-in, sync your Plex
+                library, and search TMDB metadata.
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSavePlexSettings}>
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="plex-server-name">Plex Server Name</label>
+                <input
+                  id="plex-server-name"
+                  className="input"
+                  value={settings.plexServerName}
+                  onChange={(e) =>
+                    setSettings((s) => ({ ...s, plexServerName: e.target.value }))
+                  }
+                  placeholder="My Synology Plex"
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="plex-server-url">Plex Server Local URL</label>
+                <input
+                  id="plex-server-url"
+                  className="input"
+                  value={settings.plexServerUrl}
+                  onChange={(e) =>
+                    setSettings((s) => ({ ...s, plexServerUrl: e.target.value }))
+                  }
+                  placeholder="http://192.168.1.10:32400"
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="plex-machine-id">
+                  Plex Machine ID (for membership verification)
+                </label>
+                <input
+                  id="plex-machine-id"
+                  className="input"
+                  value={settings.plexMachineId}
+                  onChange={(e) =>
+                    setSettings((s) => ({ ...s, plexMachineId: e.target.value }))
+                  }
+                  placeholder="Auto-populated on first admin Plex login"
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="tmdb-api-key">
+                  TMDB API Key{" "}
+                  {settings.hasTmdbApiKey ? (
+                    <span style={{ color: "var(--success)" }}>(Saved)</span>
+                  ) : null}
+                </label>
+                <input
+                  id="tmdb-api-key"
+                  type="password"
+                  className="input"
+                  value={tmdbApiKeyInput}
+                  onChange={(e) => setTmdbApiKeyInput(e.target.value)}
+                  placeholder={
+                    settings.hasTmdbApiKey
+                      ? "Leave blank to keep existing encrypted key"
+                      : "Paste your TMDB v3 API key"
+                  }
+                />
+              </div>
+            </div>
+
+            <div style={{ marginTop: 20 }}>
+              <button
+                type="submit"
+                id="btn-save-plex"
+                className="btn btn-primary"
+                disabled={saving}
+              >
+                <Save size={15} />
+                <span>Save Plex &amp; Metadata Settings</span>
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {!loading && tab === "services" && (
+        <>
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">Add *arr Service Connection</h2>
+                <p className="panel-desc">
+                  API keys are encrypted at rest with AES-256-GCM. Supports
+                  multiple instances per media type.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleAddService}>
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="svc-adapter">Service Adapter</label>
+                  <select
+                    id="svc-adapter"
+                    className="select"
+                    value={newService.adapterType}
+                    onChange={(e) => {
+                      const nextType = e.target.value as ServiceAdapterType;
+                      const meta = ADAPTER_CATALOG[nextType];
+                      setNewService((s) => ({
+                        ...s,
+                        adapterType: nextType,
+                        name: meta.label,
+                        baseUrl: `http://192.168.1.10:${meta.defaultPort}`,
+                      }));
+                    }}
+                  >
+                    {Object.entries(ADAPTER_CATALOG).map(([key, meta]) => (
+                      <option key={key} value={key}>
+                        {meta.label} — {meta.description}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="svc-name">Instance Label</label>
+                  <input
+                    id="svc-name"
+                    className="input"
+                    required
+                    value={newService.name}
+                    onChange={(e) =>
+                      setNewService((s) => ({ ...s, name: e.target.value }))
+                    }
+                    placeholder="e.g. Radarr 1080p or Sonarr Anime"
+                  />
+                </div>
+
+                <div className="field">
+                  <label htmlFor="svc-url">Base URL (Local / Docker)</label>
+                  <input
+                    id="svc-url"
+                    type="url"
+                    className="input"
+                    required
+                    value={newService.baseUrl}
+                    onChange={(e) =>
+                      setNewService((s) => ({ ...s, baseUrl: e.target.value }))
+                    }
+                    placeholder="http://radarr:7878"
+                  />
+                </div>
+
+                <div className="field">
+                  <label htmlFor="svc-key">API Key</label>
+                  <input
+                    id="svc-key"
+                    type="password"
+                    className="input"
+                    required
+                    value={newService.apiKey}
+                    onChange={(e) =>
+                      setNewService((s) => ({ ...s, apiKey: e.target.value }))
+                    }
+                    placeholder="Settings → General → API Key"
+                  />
+                </div>
+              </div>
+
+              <div
+                style={{
+                  marginTop: 18,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: 12,
+                }}
+              >
+                <label
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 8,
+                    fontSize: 14,
+                    color: "var(--text-secondary)",
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={newService.isDefault}
+                    onChange={(e) =>
+                      setNewService((s) => ({ ...s, isDefault: e.target.checked }))
+                    }
+                  />
+                  Set as default for this media type
+                </label>
+
+                <button
+                  type="submit"
+                  id="btn-add-service"
+                  className="btn btn-primary"
+                  disabled={saving}
+                >
+                  <Plus size={15} />
+                  <span>Add Service</span>
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">Configured Services</h2>
+                <p className="panel-desc">
+                  Prowlarr indexers are managed behind these *arr instances.
+                </p>
+              </div>
+            </div>
+
+            {services.length === 0 ? (
+              <p style={{ color: "var(--text-muted)", fontSize: 14 }}>
+                No *arr services configured yet. Add Sonarr or Radarr above to
+                prepare for Phase 3 fulfillment.
+              </p>
+            ) : (
+              <div className="service-list">
+                {services.map((svc) => (
+                  <div key={svc.id} className="service-row">
+                    <div>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8,
+                          fontWeight: 600,
+                        }}
+                      >
+                        <span>{svc.name}</span>
+                        <span className="badge badge-neutral">
+                          {svc.adapter_type}
+                        </span>
+                        {svc.is_default && (
+                          <span className="badge badge-amber">Default</span>
+                        )}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 13,
+                          color: "var(--text-muted)",
+                          marginTop: 4,
+                        }}
+                      >
+                        {svc.base_url}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      onClick={() => handleDeleteService(svc.id, svc.name)}
+                    >
+                      <Trash2 size={14} />
+                      <span>Remove</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+    </main>
+  );
+}

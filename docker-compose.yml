@@ -1,0 +1,22 @@
+services:
+  arrquest:
+    build: .
+    container_name: arrquest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - TZ=America/Los_Angeles
+      - CONFIG_DIR=/config
+      # Set your public Synology DDNS URL behind the reverse proxy:
+      # - APP_URL=https://requests.yourdomain.synology.me
+      # Optional: fixed secret for encrypting *arr API keys (auto-generated in /config/.secret if omitted)
+      # - APP_SECRET=replace-with-random-hex
+    volumes:
+      # On Synology Container Manager, map this to e.g. /volume1/docker/arrquest/config
+      - ./config:/config
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

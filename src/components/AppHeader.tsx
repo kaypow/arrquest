@@ -1,0 +1,83 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { Compass, LogOut, Settings } from "lucide-react";
+import type { SessionUser } from "@/lib/auth/session";
+
+interface AppHeaderProps {
+  user: SessionUser;
+}
+
+export function AppHeader({ user }: AppHeaderProps) {
+  const pathname = usePathname();
+  const router = useRouter();
+
+  async function handleSignOut() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/");
+    router.refresh();
+  }
+
+  return (
+    <header className="app-header">
+      <div className="header-inner">
+        <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
+          <Link href="/" className="brand-link" id="nav-brand">
+            <span className="brand-mark">A</span>
+            <span>Arrquest</span>
+          </Link>
+
+          <nav className="nav-links" aria-label="Primary navigation">
+            <Link
+              href="/"
+              id="nav-discover"
+              className={`nav-link ${pathname === "/" ? "active" : ""}`}
+            >
+              <Compass size={16} />
+              <span>Discover</span>
+            </Link>
+
+            {user.role === "admin" && (
+              <Link
+                href="/admin"
+                id="nav-admin"
+                className={`nav-link ${pathname.startsWith("/admin") ? "active" : ""}`}
+              >
+                <Settings size={16} />
+                <span>Admin</span>
+              </Link>
+            )}
+          </nav>
+        </div>
+
+        <div className="header-user">
+          <div className="user-chip" title={`${user.username} (${user.role})`}>
+            <span className="user-avatar">
+              {user.avatar_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={user.avatar_url} alt={user.username} />
+              ) : (
+                user.username.slice(0, 1).toUpperCase()
+              )}
+            </span>
+            <span className="user-name-text">{user.username}</span>
+            {user.role === "admin" && (
+              <span className="badge badge-amber">Admin</span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            id="btn-sign-out"
+            className="btn btn-ghost"
+            onClick={handleSignOut}
+            title="Sign out"
+          >
+            <LogOut size={16} />
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
