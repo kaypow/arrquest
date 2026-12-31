@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import {
   CheckCircle2,
   Clock,
+  Inbox,
+  PlugZap,
   Plus,
   RefreshCw,
   Save,
@@ -12,6 +14,7 @@ import {
   Trash2,
   Tv,
 } from "lucide-react";
+import { AdminApprovalQueue } from "@/components/AdminApprovalQueue";
 import { ADAPTER_CATALOG, type ServiceAdapterType } from "@/lib/adapters/types";
 import type {
   EffectiveApprovalMode,
@@ -19,6 +22,7 @@ import type {
   UserApprovalOverride,
   UserRole,
 } from "@/lib/permissions";
+import type { MediaRequestWithUser } from "@/lib/requests/engine";
 
 interface AdminUserRow {
   id: number;
@@ -38,6 +42,7 @@ interface ServiceRow {
   base_url: string;
   is_default: boolean;
   is_enabled: boolean;
+  settings_json: string;
 }
 
 interface SettingsState {
@@ -48,10 +53,10 @@ interface SettingsState {
   hasTmdbApiKey: boolean;
 }
 
-type AdminTab = "approvals" | "plex" | "services";
+type AdminTab = "queue" | "approvals" | "plex" | "services";
 
 export function AdminConsole({ currentUserId }: { currentUserId: number }) {
-  const [tab, setTab] = useState<AdminTab>("approvals");
+  const [tab, setTab] = useState<AdminTab>("queue");
   const [settings, setSettings] = useState<SettingsState>({
     approvalMode: "manual",
     plexServerUrl: "",
@@ -62,8 +67,10 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
   const [tmdbApiKeyInput, setTmdbApiKeyInput] = useState("");
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [services, setServices] = useState<ServiceRow[]>([]);
+  const [requests, setRequests] = useState<MediaRequestWithUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [testingServiceId, setTestingServiceId] = useState<number | null>(null);
   const [syncingPlex, setSyncingPlex] = useState(false);
   const [plexSync, setPlexSync] = useState<{
     lastSyncAt: string | null;
@@ -91,12 +98,14 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
     let active = true;
     async function fetchInitial() {
       try {
-        const [settingsRes, usersRes, servicesRes, syncRes] = await Promise.all([
-          fetch("/api/admin/settings"),
-          fetch("/api/admin/users"),
-          fetch("/api/admin/services"),
-          fetch("/api/admin/plex/sync"),
-        ]);
+        const [settingsRes, usersRes, servicesRes, syncRes, reqsRes] =
+          await Promise.all([
+            fetch("/api/admin/settings"),
+            fetch("/api/admin/users"),
+            fetch("/api/admin/services"),
+            fetch("/api/admin/plex/sync"),
+            fetch("/api/requests?scope=all"),
+          ]);
 
         if (!active) return;
 
@@ -113,6 +122,10 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
         }
         if (syncRes.ok) {
           setPlexSync(await syncRes.json());
+        }
+        if (reqsRes.ok) {
+          const rData = await reqsRes.json();
+          setRequests(rData.requests || []);
         }
       } finally {
         if (active) {
@@ -132,6 +145,34 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
     setTimeout(() => {
       setFeedback((prev) => (prev?.text === text ? null : prev));
     }, 4000);
+  }
+
+  async function handleTestService(svc: ServiceRow) {
+    setTestingServiceId(svc.id);
+    try {
+      const res = await fetch(`/api/admin/services/${svc.id}/test`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Connection test failed");
+      }
+      setServices((prev) =>
+        prev.map((item) =>
+          item.id === svc.id
+            ? { ...item, settings_json: JSON.stringify(data.settings) }
+            : item
+        )
+      );
+      flash(
+        "success",
+        `Connected to ${svc.name}${data.version ? ` v${data.version}` : ""} — synced ${data.capabilities.qualityProfiles.length} quality profile(s) & ${data.capabilities.rootFolders.length} root folder(s).`
+      );
+    } catch (err) {
+      flash("error", err instanceof Error ? err.message : "Test failed");
+    } finally {
+      setTestingServiceId(null);
+    }
   }
 
   async function handleSyncPlex() {
@@ -290,6 +331,22 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
         <button
           type="button"
           role="tab"
+          id="tab-queue"
+          aria-selected={tab === "queue"}
+          className={`tab-btn ${tab === "queue" ? "active" : ""}`}
+          onClick={() => setTab("queue")}
+        >
+          <Inbox size={15} />
+          <span>
+            Approval Queue
+            {requests.filter((r) => r.status === "pending").length > 0
+              ? ` (${requests.filter((r) => r.status === "pending").length})`
+              : ""}
+          </span>
+        </button>
+        <button
+          type="button"
+          role="tab"
           id="tab-approvals"
           aria-selected={tab === "approvals"}
           className={`tab-btn ${tab === "approvals" ? "active" : ""}`}
@@ -338,6 +395,19 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
           <p style={{ color: "var(--text-secondary)" }}>Loading configuration…</p>
         </section>
       ) : null}
+
+      {!loading && tab === "queue" && (
+        <AdminApprovalQueue
+          requests={requests}
+          services={services}
+          onFlash={flash}
+          onUpdated={(updated) =>
+            setRequests((prev) =>
+              prev.map((r) => (r.id === updated.id ? updated : r))
+            )
+          }
+        />
+      )}
 
       {!loading && tab === "approvals" && (
         <>
@@ -791,14 +861,30 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      className="btn btn-danger"
-                      onClick={() => handleDeleteService(svc.id, svc.name)}
-                    >
-                      <Trash2 size={14} />
-                      <span>Remove</span>
-                    </button>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={testingServiceId === svc.id}
+                        onClick={() => handleTestService(svc)}
+                      >
+                        <PlugZap size={14} />
+                        <span>
+                          {testingServiceId === svc.id
+                            ? "Testing…"
+                            : "Test & Sync Profiles"}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        onClick={() => handleDeleteService(svc.id, svc.name)}
+                      >
+                        <Trash2 size={14} />
+                        <span>Remove</span>
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

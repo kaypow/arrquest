@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Compass, LogOut, Settings } from "lucide-react";
+import { Compass, Inbox, LogOut, Settings } from "lucide-react";
 import type { SessionUser } from "@/lib/auth/session";
 
 interface AppHeaderProps {
@@ -36,6 +36,15 @@ export function AppHeader({ user }: AppHeaderProps) {
             >
               <Compass size={16} />
               <span>Discover</span>
+            </Link>
+
+            <Link
+              href="/requests"
+              id="nav-requests"
+              className={`nav-link ${pathname.startsWith("/requests") ? "active" : ""}`}
+            >
+              <Inbox size={16} />
+              <span>My Requests</span>
             </Link>
 
             {user.role === "admin" && (

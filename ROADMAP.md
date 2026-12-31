@@ -63,12 +63,12 @@ Most `*arr` apps (Sonarr, Radarr, Lidarr, Readarr, Whisparr) share the **Servarr
 - [x] Mobile-first responsive UI for browsing and searching
 
 ### Phase 3 — Request Engine & Sonarr / Radarr Adapters
-- [ ] Implement core `FulfillmentAdapter` interface and shared `ServarrBaseAdapter`
-- [ ] **Radarr v3 adapter**: test connection, sync root folders & quality profiles, submit movie requests
-- [ ] **Sonarr v3 adapter**: test connection, sync root folders & quality profiles, support **per-season** or full-series requests
-- [ ] Request lifecycle state machine (`Pending` → `Approved` → `Processing` → `Available` / `Declined` / `Failed`)
-- [ ] Admin approval queue (approve, decline with reason, override quality profile or root folder)
-- [ ] User "My Requests" dashboard with live status tracking
+- [x] Implement core `FulfillmentAdapter` interface and shared `ServarrBaseAdapter`
+- [x] **Radarr v3 adapter**: test connection, sync root folders & quality profiles, submit movie requests
+- [x] **Sonarr v3 adapter**: test connection, sync root folders & quality profiles, support **per-season** or full-series requests
+- [x] Request lifecycle state machine (`Pending` → `Approved` → `Processing` → `Available` / `Declined` / `Failed`)
+- [x] Admin approval queue (approve, decline with reason, override quality profile or root folder)
+- [x] User "My Requests" dashboard with live status tracking
 
 ### Phase 4 — Webhooks, Notifications & Quality of Life
 - [ ] Inbound webhook endpoints for Sonarr, Radarr, and Plex to update request status automatically

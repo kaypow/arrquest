@@ -44,6 +44,7 @@ export interface FulfillmentAdapter {
   getCapabilities(): Promise<AdapterCapabilities>;
   submitRequest(input: {
     externalId: string;
+    tvdbId?: string | null;
     title: string;
     seasons?: number[];
     qualityProfileId?: number;

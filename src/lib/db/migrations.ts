@@ -98,6 +98,13 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_plex_library_tmdb ON plex_library_items(media_type, tmdb_id);
     `,
   },
+  {
+    version: 2,
+    name: "media_requests_tvdb_id",
+    sql: `
+      ALTER TABLE media_requests ADD COLUMN tvdb_id TEXT;
+    `,
+  },
 ];
 
 export function runMigrations(db: Database.Database): void {

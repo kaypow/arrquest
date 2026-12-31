@@ -141,12 +141,17 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   return getUserBySessionToken(token);
 }
 
-export function buildSessionCookieOptions(expiresAt: Date, isHttps: boolean) {
+export function buildSessionCookieOptions(
+  expiresAt: Date,
+  isHttps: boolean,
+  allowCrossSiteIframe = false
+) {
   return {
     name: SESSION_COOKIE_NAME,
     httpOnly: true,
-    sameSite: "lax" as const,
+    sameSite: (isHttps && allowCrossSiteIframe ? "none" : "lax") as "lax" | "none",
     secure: isHttps,
+    ...(isHttps && allowCrossSiteIframe ? { partitioned: true } : {}),
     path: "/",
     expires: expiresAt,
   };

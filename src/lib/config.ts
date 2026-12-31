@@ -78,7 +78,11 @@ export function getRequestOrigin(headers: Headers): string {
     ?.split(",")[0]
     ?.trim();
   const host = forwardedHost || headers.get("host") || "localhost:3000";
-  const proto = forwardedProto || (host.startsWith("localhost") ? "http" : "https");
+  const isLocalHost =
+    host.startsWith("localhost") ||
+    host.startsWith("127.0.0.1") ||
+    host.startsWith("0.0.0.0");
+  const proto = forwardedProto || (isLocalHost ? "http" : "https");
 
   return `${proto}://${host}`;
 }

@@ -47,7 +47,8 @@ export async function POST(req: NextRequest) {
   const session = createSession(user.id, db);
   const cookieOpts = buildSessionCookieOptions(
     session.expiresAt,
-    isRequestHttps(req.headers)
+    isRequestHttps(req.headers),
+    true
   );
   const response = NextResponse.json({
     authenticated: true,

@@ -3,7 +3,6 @@ import { notFound, redirect } from "next/navigation";
 import {
   ArrowLeft,
   Calendar,
-  CheckCircle2,
   Clock,
   Film,
   Play,
@@ -13,6 +12,7 @@ import {
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { AvailabilityBadge } from "@/components/AvailabilityBadge";
+import { RequestActionPanel } from "@/components/RequestActionPanel";
 import { getCurrentUser } from "@/lib/auth/session";
 import { enrichMediaDetail } from "@/lib/availability";
 import {
@@ -183,22 +183,17 @@ export default async function MediaDetailPage({
                   )}
 
                   <div className="detail-actions">
-                    {detail.availability.status === "available" ? (
-                      <span className="badge badge-green" style={{ padding: "8px 14px", fontSize: 13 }}>
-                        <CheckCircle2 size={15} />
-                        Already available on Plex
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        id="btn-request-media"
-                        className="btn btn-primary"
-                        disabled
-                        title="Request submission & Sonarr/Radarr routing arrive in Phase 3"
-                      >
-                        Request {detail.mediaType === "movie" ? "Movie" : "Series"} (Phase 3)
-                      </button>
-                    )}
+                    <RequestActionPanel
+                      mediaType={detail.mediaType}
+                      externalId={String(detail.id)}
+                      tvdbId={detail.tvdbId}
+                      title={detail.title}
+                      year={detail.year}
+                      posterUrl={detail.posterUrl}
+                      availabilityStatus={detail.availability.status}
+                      seasons={detail.seasons}
+                      isAutoApproved={user.effective_approval_mode === "auto"}
+                    />
 
                     {detail.trailerUrl && (
                       <a
