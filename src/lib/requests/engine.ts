@@ -6,6 +6,7 @@ import {
 import type { FulfillmentAdapter, MediaType } from "@/lib/adapters/types";
 import type { SessionUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
+import { dispatchNotification } from "@/lib/notifications/dispatcher";
 
 export type RequestStatus =
   | "pending"
@@ -296,13 +297,43 @@ export async function createMediaRequest(
   const requestId = Number(result.lastInsertRowid);
 
   if (autoApprove) {
-    return dispatchRequestToService(
+    const dispatched = await dispatchRequestToService(
       { requestId, adapterFactory: params.adapterFactory },
       db
     );
+    void dispatchNotification(
+      {
+        event:
+          dispatched.status === "available"
+            ? "request_available"
+            : "request_approved",
+        title:
+          dispatched.status === "available"
+            ? `${dispatched.title} is available on Plex`
+            : `Request approved: ${dispatched.title}`,
+        message: `${params.user.username}'s request for "${dispatched.title}" was auto-approved.`,
+        mediaTitle: dispatched.title,
+        targetUserId: params.user.id,
+        targetEmail: params.user.email,
+        urlPath: `/media/${dispatched.media_type}/${dispatched.external_id}`,
+      },
+      db
+    );
+    return dispatched;
   }
 
-  return getRequestById(requestId, db)!;
+  const created = getRequestById(requestId, db)!;
+  void dispatchNotification(
+    {
+      event: "request_pending",
+      title: `New request pending: ${created.title}`,
+      message: `${params.user.username} requested "${created.title}" (${created.media_type}). Review it in Admin → Approval Queue.`,
+      mediaTitle: created.title,
+      urlPath: "/admin",
+    },
+    db
+  );
+  return created;
 }
 
 export async function approveAndFulfillRequest(
@@ -337,7 +368,7 @@ export async function approveAndFulfillRequest(
      WHERE id = ?`
   ).run(params.adminUserId, params.note?.trim() || null, existing.id);
 
-  return dispatchRequestToService(
+  const fulfilled = await dispatchRequestToService(
     {
       requestId: existing.id,
       serviceId: params.serviceId,
@@ -347,6 +378,35 @@ export async function approveAndFulfillRequest(
     },
     db
   );
+
+  const requester = db
+    .prepare("SELECT email FROM users WHERE id = ?")
+    .get(fulfilled.user_id) as { email: string | null } | undefined;
+
+  if (fulfilled.status !== "failed") {
+    void dispatchNotification(
+      {
+        event:
+          fulfilled.status === "available"
+            ? "request_available"
+            : "request_approved",
+        title:
+          fulfilled.status === "available"
+            ? `${fulfilled.title} is now available!`
+            : `Request approved: ${fulfilled.title}`,
+        message: `Your request for "${fulfilled.title}" has been approved${
+          fulfilled.service_name ? ` and sent to ${fulfilled.service_name}` : ""
+        }.`,
+        mediaTitle: fulfilled.title,
+        targetUserId: fulfilled.user_id,
+        targetEmail: requester?.email ?? null,
+        urlPath: `/media/${fulfilled.media_type}/${fulfilled.external_id}`,
+      },
+      db
+    );
+  }
+
+  return fulfilled;
 }
 
 export function declineRequest(
@@ -377,5 +437,25 @@ export function declineRequest(
      WHERE id = ?`
   ).run(params.adminUserId, params.note?.trim() || null, existing.id);
 
-  return getRequestById(existing.id, db)!;
+  const declined = getRequestById(existing.id, db)!;
+  const requester = db
+    .prepare("SELECT email FROM users WHERE id = ?")
+    .get(declined.user_id) as { email: string | null } | undefined;
+
+  void dispatchNotification(
+    {
+      event: "request_declined",
+      title: `Request declined: ${declined.title}`,
+      message: declined.decision_note
+        ? `Your request for "${declined.title}" was declined: ${declined.decision_note}`
+        : `Your request for "${declined.title}" was declined by an administrator.`,
+      mediaTitle: declined.title,
+      targetUserId: declined.user_id,
+      targetEmail: requester?.email ?? null,
+      urlPath: "/requests",
+    },
+    db
+  );
+
+  return declined;
 }

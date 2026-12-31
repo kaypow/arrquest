@@ -105,6 +105,48 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE media_requests ADD COLUMN tvdb_id TEXT;
     `,
   },
+  {
+    version: 3,
+    name: "notifications_push_and_issues",
+    sql: `
+      CREATE TABLE IF NOT EXISTS notification_channels (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        channel_type TEXT NOT NULL UNIQUE CHECK (channel_type IN ('discord', 'telegram', 'email', 'webpush')),
+        is_enabled INTEGER NOT NULL DEFAULT 0,
+        config_enc TEXT NOT NULL DEFAULT '',
+        events_json TEXT NOT NULL DEFAULT '["request_pending","request_approved","request_declined","request_available","issue_reported"]',
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE TABLE IF NOT EXISTS push_subscriptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        endpoint TEXT NOT NULL UNIQUE,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id);
+
+      CREATE TABLE IF NOT EXISTS media_issues (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        media_type TEXT NOT NULL CHECK (media_type IN ('movie', 'tv', 'music', 'book', 'comic')),
+        external_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        issue_type TEXT NOT NULL CHECK (issue_type IN ('audio', 'video', 'subtitles', 'wrong_media', 'other')),
+        description TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+        resolved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        resolution_note TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_media_issues_status ON media_issues(status);
+    `,
+  },
 ];
 
 export function runMigrations(db: Database.Database): void {

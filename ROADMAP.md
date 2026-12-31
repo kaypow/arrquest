@@ -71,10 +71,10 @@ Most `*arr` apps (Sonarr, Radarr, Lidarr, Readarr, Whisparr) share the **Servarr
 - [x] User "My Requests" dashboard with live status tracking
 
 ### Phase 4 — Webhooks, Notifications & Quality of Life
-- [ ] Inbound webhook endpoints for Sonarr, Radarr, and Plex to update request status automatically
-- [ ] Outbound notification adapters: **Discord / Telegram webhooks**, **Email (SMTP)**, and **Web Push (PWA)**
-- [ ] Admin notifications for new pending requests; user notifications when requests are approved or available
-- [ ] Basic issue reporting (e.g., "bad audio", "missing subtitles", "wrong video") tied to Plex items
+- [x] Inbound webhook endpoints for Sonarr, Radarr, and Plex to update request status automatically
+- [x] Outbound notification adapters: **Discord / Telegram webhooks**, **Email (SMTP)**, and **Web Push (PWA)**
+- [x] Admin notifications for new pending requests; user notifications when requests are approved or available
+- [x] Basic issue reporting (e.g., "bad audio", "missing subtitles", "wrong video") tied to Plex items
 
 ### Phase 5 — Expanding Beyond Sonarr & Radarr
 - [ ] Multi-instance routing rules (e.g., 4K Radarr, Anime Sonarr)

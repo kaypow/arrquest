@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import {
+  Bell,
   CheckCircle2,
   Clock,
+  Flag,
   Inbox,
   PlugZap,
   Plus,
@@ -15,6 +17,8 @@ import {
   Tv,
 } from "lucide-react";
 import { AdminApprovalQueue } from "@/components/AdminApprovalQueue";
+import { AdminIssuesTab, type IssueRow } from "@/components/AdminIssuesTab";
+import { AdminNotificationsTab } from "@/components/AdminNotificationsTab";
 import { ADAPTER_CATALOG, type ServiceAdapterType } from "@/lib/adapters/types";
 import type {
   EffectiveApprovalMode,
@@ -53,7 +57,7 @@ interface SettingsState {
   hasTmdbApiKey: boolean;
 }
 
-type AdminTab = "queue" | "approvals" | "plex" | "services";
+type AdminTab = "queue" | "issues" | "approvals" | "plex" | "services" | "notifications";
 
 export function AdminConsole({ currentUserId }: { currentUserId: number }) {
   const [tab, setTab] = useState<AdminTab>("queue");
@@ -68,6 +72,7 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [services, setServices] = useState<ServiceRow[]>([]);
   const [requests, setRequests] = useState<MediaRequestWithUser[]>([]);
+  const [issues, setIssues] = useState<IssueRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testingServiceId, setTestingServiceId] = useState<number | null>(null);
@@ -98,13 +103,14 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
     let active = true;
     async function fetchInitial() {
       try {
-        const [settingsRes, usersRes, servicesRes, syncRes, reqsRes] =
+        const [settingsRes, usersRes, servicesRes, syncRes, reqsRes, issuesRes] =
           await Promise.all([
             fetch("/api/admin/settings"),
             fetch("/api/admin/users"),
             fetch("/api/admin/services"),
             fetch("/api/admin/plex/sync"),
             fetch("/api/requests?scope=all"),
+            fetch("/api/issues?scope=all"),
           ]);
 
         if (!active) return;
@@ -126,6 +132,10 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
         if (reqsRes.ok) {
           const rData = await reqsRes.json();
           setRequests(rData.requests || []);
+        }
+        if (issuesRes.ok) {
+          const iData = await issuesRes.json();
+          setIssues(iData.issues || []);
         }
       } finally {
         if (active) {
@@ -347,6 +357,22 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
         <button
           type="button"
           role="tab"
+          id="tab-issues"
+          aria-selected={tab === "issues"}
+          className={`tab-btn ${tab === "issues" ? "active" : ""}`}
+          onClick={() => setTab("issues")}
+        >
+          <Flag size={15} />
+          <span>
+            Issues
+            {issues.filter((i) => i.status === "open").length > 0
+              ? ` (${issues.filter((i) => i.status === "open").length})`
+              : ""}
+          </span>
+        </button>
+        <button
+          type="button"
+          role="tab"
           id="tab-approvals"
           aria-selected={tab === "approvals"}
           className={`tab-btn ${tab === "approvals" ? "active" : ""}`}
@@ -376,6 +402,17 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
         >
           <Server size={15} />
           <span>*arr Services</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-notifications"
+          aria-selected={tab === "notifications"}
+          className={`tab-btn ${tab === "notifications" ? "active" : ""}`}
+          onClick={() => setTab("notifications")}
+        >
+          <Bell size={15} />
+          <span>Notifications &amp; Webhooks</span>
         </button>
       </div>
 
@@ -407,6 +444,22 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
             )
           }
         />
+      )}
+
+      {!loading && tab === "issues" && (
+        <AdminIssuesTab
+          issues={issues}
+          onFlash={flash}
+          onUpdated={(updated) =>
+            setIssues((prev) =>
+              prev.map((i) => (i.id === updated.id ? updated : i))
+            )
+          }
+        />
+      )}
+
+      {!loading && tab === "notifications" && (
+        <AdminNotificationsTab onFlash={flash} />
       )}
 
       {!loading && tab === "approvals" && (

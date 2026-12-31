@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { AvailabilityBadge } from "@/components/AvailabilityBadge";
+import { ReportIssueButton } from "@/components/ReportIssueButton";
 import { RequestActionPanel } from "@/components/RequestActionPanel";
 import { getCurrentUser } from "@/lib/auth/session";
 import { enrichMediaDetail } from "@/lib/availability";
@@ -207,6 +208,12 @@ export default async function MediaDetailPage({
                         <span>Watch Trailer</span>
                       </a>
                     )}
+
+                    <ReportIssueButton
+                      mediaType={detail.mediaType}
+                      externalId={String(detail.id)}
+                      title={detail.title}
+                    />
                   </div>
                 </div>
               </div>
