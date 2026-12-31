@@ -47,7 +47,15 @@ export function AdminApprovalQueue({
   const [busyId, setBusyId] = useState<number | null>(null);
   const [notes, setNotes] = useState<Record<number, string>>({});
   const [overrides, setOverrides] = useState<
-    Record<number, { serviceId?: number; qualityProfileId?: number; rootFolderPath?: string }>
+    Record<
+      number,
+      {
+        serviceId?: number;
+        qualityProfileId?: number;
+        rootFolderPath?: string;
+        isAnime?: boolean;
+      }
+    >
   >({});
 
   async function handleApprove(req: MediaRequestWithUser) {
@@ -61,6 +69,7 @@ export function AdminApprovalQueue({
           ...(ov.serviceId ? { serviceId: ov.serviceId } : {}),
           ...(ov.qualityProfileId ? { qualityProfileId: ov.qualityProfileId } : {}),
           ...(ov.rootFolderPath ? { rootFolderPath: ov.rootFolderPath } : {}),
+          ...(ov.isAnime !== undefined ? { isAnime: ov.isAnime } : {}),
           ...(notes[req.id]?.trim() ? { note: notes[req.id].trim() } : {}),
         }),
       });
@@ -189,6 +198,10 @@ export function AdminApprovalQueue({
                             </>
                           )}
                         </span>
+                        {req.media_type === "tv" &&
+                          (overrides[req.id]?.isAnime ?? Boolean(req.is_anime)) && (
+                            <span className="badge badge-amber">Anime</span>
+                          )}
                       </div>
                       <div
                         style={{
@@ -323,6 +336,32 @@ export function AdminApprovalQueue({
                               {f.path}
                             </option>
                           ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {req.media_type === "tv" && (
+                      <div className="field">
+                        <label>Sonarr Series Type</label>
+                        <select
+                          className="select"
+                          value={
+                            (overrides[req.id]?.isAnime ?? Boolean(req.is_anime))
+                              ? "anime"
+                              : "standard"
+                          }
+                          onChange={(e) =>
+                            setOverrides((prev) => ({
+                              ...prev,
+                              [req.id]: {
+                                ...prev[req.id],
+                                isAnime: e.target.value === "anime",
+                              },
+                            }))
+                          }
+                        >
+                          <option value="standard">Standard TV</option>
+                          <option value="anime">Anime (seriesType: anime)</option>
                         </select>
                       </div>
                     )}

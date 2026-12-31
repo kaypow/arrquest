@@ -52,6 +52,8 @@ export interface MediaDetail extends MediaSummary {
   tagline: string | null;
   statusText: string | null;
   runtimeMinutes: number | null;
+  originalLanguage: string | null;
+  isAnime: boolean;
   genres: string[];
   trailerUrl: string | null;
   imdbId: string | null;
@@ -59,6 +61,19 @@ export interface MediaDetail extends MediaSummary {
   numberOfSeasons: number | null;
   seasons: SeasonSummary[];
   cast: CastMember[];
+}
+
+export function isAnimeTitle(params: {
+  mediaType: DiscoverMediaType;
+  originalLanguage?: string | null;
+  genres: string[];
+}): boolean {
+  if (params.mediaType !== "tv") return false;
+  const isJapanese = params.originalLanguage?.toLowerCase() === "ja";
+  const isAnimation = params.genres.some(
+    (g) => g.toLowerCase() === "animation"
+  );
+  return isJapanese && isAnimation;
 }
 
 export function tmdbImage(
@@ -242,6 +257,7 @@ interface TmdbDetailResponse {
   overview?: string;
   tagline?: string;
   status?: string;
+  original_language?: string;
   release_date?: string;
   first_air_date?: string;
   runtime?: number;
@@ -327,6 +343,9 @@ export async function getMediaDetails(
       ? data.runtime || null
       : data.episode_run_time?.[0] || null;
 
+  const genres = (data.genres || []).map((g) => g.name);
+  const originalLanguage = data.original_language || null;
+
   return {
     id: data.id,
     mediaType,
@@ -337,13 +356,15 @@ export async function getMediaDetails(
     year: parseYear(releaseDate),
     releaseDate,
     runtimeMinutes,
+    originalLanguage,
+    isAnime: isAnimeTitle({ mediaType, originalLanguage, genres }),
     posterUrl: tmdbImage(data.poster_path, "w500"),
     backdropUrl: tmdbImage(data.backdrop_path, "w1280"),
     voteAverage:
       typeof data.vote_average === "number" && data.vote_average > 0
         ? Math.round(data.vote_average * 10) / 10
         : null,
-    genres: (data.genres || []).map((g) => g.name),
+    genres,
     trailerUrl: trailer ? `https://www.youtube.com/watch?v=${trailer.key}` : null,
     imdbId: data.external_ids?.imdb_id || null,
     tvdbId: data.external_ids?.tvdb_id ? String(data.external_ids.tvdb_id) : null,

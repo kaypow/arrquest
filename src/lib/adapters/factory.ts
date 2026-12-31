@@ -18,10 +18,14 @@ export interface ServiceConnectionRow {
 export interface StoredServiceSettings {
   defaultQualityProfileId?: number;
   defaultRootFolderPath?: string;
+  animeQualityProfileId?: number;
+  animeRootFolderPath?: string;
+  animeTagIds?: number[];
   lastTestedAt?: string;
   version?: string;
   qualityProfiles?: Array<{ id: number; name: string }>;
   rootFolders?: Array<{ id: number; path: string; freeSpaceBytes?: number }>;
+  tags?: Array<{ id: number; label: string }>;
 }
 
 export function parseServiceSettings(raw: string): StoredServiceSettings {
@@ -38,7 +42,7 @@ export function createAdapterFromConnection(
   const apiKey = decryptSecret(conn.api_key_enc);
   const settings = parseServiceSettings(conn.settings_json);
 
-  const config = {
+  const baseConfig = {
     baseUrl: conn.base_url,
     apiKey,
     defaultQualityProfileId: settings.defaultQualityProfileId,
@@ -47,9 +51,14 @@ export function createAdapterFromConnection(
 
   switch (conn.adapter_type) {
     case "radarr":
-      return new RadarrAdapter(config);
+      return new RadarrAdapter(baseConfig);
     case "sonarr":
-      return new SonarrAdapter(config);
+      return new SonarrAdapter({
+        ...baseConfig,
+        animeQualityProfileId: settings.animeQualityProfileId,
+        animeRootFolderPath: settings.animeRootFolderPath,
+        animeTagIds: settings.animeTagIds,
+      });
     default:
       throw new Error(
         `Adapter "${conn.adapter_type}" is registered for Phase 5 and not yet implemented.`

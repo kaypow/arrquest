@@ -147,6 +147,13 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_media_issues_status ON media_issues(status);
     `,
   },
+  {
+    version: 4,
+    name: "media_requests_is_anime",
+    sql: `
+      ALTER TABLE media_requests ADD COLUMN is_anime INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 export function runMigrations(db: Database.Database): void {

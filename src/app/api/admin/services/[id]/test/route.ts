@@ -49,6 +49,7 @@ export async function POST(
       lastTestedAt: new Date().toISOString(),
       qualityProfiles: capabilities.qualityProfiles,
       rootFolders: capabilities.rootFolders,
+      tags: capabilities.tags,
       defaultQualityProfileId:
         existingSettings.defaultQualityProfileId ??
         capabilities.qualityProfiles[0]?.id,

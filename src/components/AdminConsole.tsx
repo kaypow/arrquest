@@ -19,6 +19,7 @@ import {
 import { AdminApprovalQueue } from "@/components/AdminApprovalQueue";
 import { AdminIssuesTab, type IssueRow } from "@/components/AdminIssuesTab";
 import { AdminNotificationsTab } from "@/components/AdminNotificationsTab";
+import { SonarrAnimeSettings } from "@/components/SonarrAnimeSettings";
 import { ADAPTER_CATALOG, type ServiceAdapterType } from "@/lib/adapters/types";
 import type {
   EffectiveApprovalMode,
@@ -885,59 +886,91 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
             ) : (
               <div className="service-list">
                 {services.map((svc) => (
-                  <div key={svc.id} className="service-row">
-                    <div>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 8,
-                          fontWeight: 600,
-                        }}
-                      >
-                        <span>{svc.name}</span>
-                        <span className="badge badge-neutral">
-                          {svc.adapter_type}
-                        </span>
-                        {svc.is_default && (
-                          <span className="badge badge-amber">Default</span>
-                        )}
+                  <div
+                    key={svc.id}
+                    className="service-row"
+                    style={{ flexDirection: "column", alignItems: "stretch" }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <div>
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 8,
+                            fontWeight: 600,
+                          }}
+                        >
+                          <span>{svc.name}</span>
+                          <span className="badge badge-neutral">
+                            {svc.adapter_type}
+                          </span>
+                          {svc.is_default && (
+                            <span className="badge badge-amber">Default</span>
+                          )}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 13,
+                            color: "var(--text-muted)",
+                            marginTop: 4,
+                          }}
+                        >
+                          {svc.base_url}
+                        </div>
                       </div>
-                      <div
-                        style={{
-                          fontSize: 13,
-                          color: "var(--text-muted)",
-                          marginTop: 4,
-                        }}
-                      >
-                        {svc.base_url}
+
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          disabled={testingServiceId === svc.id}
+                          onClick={() => handleTestService(svc)}
+                        >
+                          <PlugZap size={14} />
+                          <span>
+                            {testingServiceId === svc.id
+                              ? "Testing…"
+                              : "Test & Sync Profiles"}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          className="btn btn-danger"
+                          onClick={() => handleDeleteService(svc.id, svc.name)}
+                        >
+                          <Trash2 size={14} />
+                          <span>Remove</span>
+                        </button>
                       </div>
                     </div>
 
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        disabled={testingServiceId === svc.id}
-                        onClick={() => handleTestService(svc)}
-                      >
-                        <PlugZap size={14} />
-                        <span>
-                          {testingServiceId === svc.id
-                            ? "Testing…"
-                            : "Test & Sync Profiles"}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        onClick={() => handleDeleteService(svc.id, svc.name)}
-                      >
-                        <Trash2 size={14} />
-                        <span>Remove</span>
-                      </button>
-                    </div>
+                    {svc.adapter_type === "sonarr" && (
+                      <SonarrAnimeSettings
+                        serviceId={svc.id}
+                        serviceName={svc.name}
+                        settingsJson={svc.settings_json}
+                        onFlash={flash}
+                        onSaved={(nextJson) =>
+                          setServices((prev) =>
+                            prev.map((item) =>
+                              item.id === svc.id
+                                ? { ...item, settings_json: nextJson }
+                                : item
+                            )
+                          )
+                        }
+                      />
+                    )}
                   </div>
                 ))}
               </div>

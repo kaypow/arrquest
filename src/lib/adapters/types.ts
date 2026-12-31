@@ -47,6 +47,8 @@ export interface FulfillmentAdapter {
     tvdbId?: string | null;
     title: string;
     seasons?: number[];
+    isAnime?: boolean;
+    tags?: number[];
     qualityProfileId?: number;
     rootFolderPath?: string;
   }): Promise<FulfillmentResult>;

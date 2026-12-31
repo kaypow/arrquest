@@ -22,6 +22,7 @@ export interface MediaRequestRecord {
   media_type: MediaType;
   external_id: string;
   tvdb_id: string | null;
+  is_anime: number;
   title: string;
   year: number | null;
   poster_url: string | null;
@@ -201,6 +202,7 @@ export async function dispatchRequestToService(
       tvdbId: existing.tvdb_id,
       title: existing.title,
       seasons: parseSeasons(existing.seasons_json),
+      isAnime: Boolean(existing.is_anime),
       qualityProfileId: params.qualityProfileId,
       rootFolderPath: params.rootFolderPath,
     });
@@ -229,6 +231,7 @@ export async function createMediaRequest(
     mediaType: MediaType;
     externalId: string;
     tvdbId?: string | null;
+    isAnime?: boolean;
     title: string;
     year?: number | null;
     posterUrl?: string | null;
@@ -273,19 +276,21 @@ export async function createMediaRequest(
 
   const autoApprove = params.user.effective_approval_mode === "auto";
   const initialStatus: RequestStatus = autoApprove ? "approved" : "pending";
+  const isAnimeFlag = params.mediaType === "tv" && params.isAnime ? 1 : 0;
 
   const result = db
     .prepare(
       `INSERT INTO media_requests (
-         user_id, media_type, external_id, tvdb_id, title, year, poster_url, seasons_json, status, decided_by_user_id
+         user_id, media_type, external_id, tvdb_id, is_anime, title, year, poster_url, seasons_json, status, decided_by_user_id
        )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       params.user.id,
       params.mediaType,
       params.externalId,
       params.tvdbId ?? null,
+      isAnimeFlag,
       params.title,
       params.year ?? null,
       params.posterUrl ?? null,
@@ -343,6 +348,7 @@ export async function approveAndFulfillRequest(
     serviceId?: number;
     qualityProfileId?: number;
     rootFolderPath?: string;
+    isAnime?: boolean;
     note?: string;
     adapterFactory?: (conn: ServiceConnectionRow) => FulfillmentAdapter;
   },
@@ -362,11 +368,18 @@ export async function approveAndFulfillRequest(
     );
   }
 
+  const nextIsAnime =
+    params.isAnime !== undefined
+      ? params.isAnime
+        ? 1
+        : 0
+      : existing.is_anime;
+
   db.prepare(
     `UPDATE media_requests
-     SET status = 'approved', decided_by_user_id = ?, decision_note = ?, updated_at = datetime('now')
+     SET status = 'approved', is_anime = ?, decided_by_user_id = ?, decision_note = ?, updated_at = datetime('now')
      WHERE id = ?`
-  ).run(params.adminUserId, params.note?.trim() || null, existing.id);
+  ).run(nextIsAnime, params.adminUserId, params.note?.trim() || null, existing.id);
 
   const fulfilled = await dispatchRequestToService(
     {

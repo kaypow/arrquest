@@ -7,6 +7,7 @@ const ApproveSchema = z.object({
   serviceId: z.number().int().positive().optional(),
   qualityProfileId: z.number().int().positive().optional(),
   rootFolderPath: z.string().trim().min(1).optional(),
+  isAnime: z.boolean().optional(),
   note: z.string().trim().max(300).optional(),
 });
 
@@ -38,6 +39,7 @@ export async function POST(
       serviceId: parsed.data.serviceId,
       qualityProfileId: parsed.data.qualityProfileId,
       rootFolderPath: parsed.data.rootFolderPath,
+      isAnime: parsed.data.isAnime,
       note: parsed.data.note,
     });
     return NextResponse.json({ request: updated });

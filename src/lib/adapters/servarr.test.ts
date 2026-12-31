@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { isAnimeTitle } from "@/lib/tmdb/client";
 import { RadarrAdapter } from "./radarr";
 import { SonarrAdapter } from "./sonarr";
 
@@ -106,5 +107,84 @@ describe("Servarr Radarr & Sonarr v3 adapters", () => {
 
     expect(result.status).toBe("processing");
     expect(result.externalServiceId).toBe("99");
+  });
+
+  it("detects Japanese Animation TV shows as anime", () => {
+    expect(
+      isAnimeTitle({
+        mediaType: "tv",
+        originalLanguage: "ja",
+        genres: ["Animation", "Action & Adventure"],
+      })
+    ).toBe(true);
+    expect(
+      isAnimeTitle({
+        mediaType: "tv",
+        originalLanguage: "en",
+        genres: ["Animation", "Comedy"],
+      })
+    ).toBe(false);
+    expect(
+      isAnimeTitle({
+        mediaType: "movie",
+        originalLanguage: "ja",
+        genres: ["Animation"],
+      })
+    ).toBe(false);
+  });
+
+  it("routes anime requests on a single Sonarr instance with seriesType=anime, anime folder, profile, and tag", async () => {
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes("/api/v3/series/lookup?term=tvdb%3A377543")) {
+        return new Response(
+          JSON.stringify([
+            {
+              title: "Jujutsu Kaisen",
+              tvdbId: 377543,
+              seasons: [
+                { seasonNumber: 0, monitored: false },
+                { seasonNumber: 1, monitored: true },
+              ],
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (u.endsWith("/api/v3/series?tvdbId=377543")) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (u.endsWith("/api/v3/series") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body));
+        expect(body.seriesType).toBe("anime");
+        expect(body.qualityProfileId).toBe(7);
+        expect(body.rootFolderPath).toBe("/anime");
+        expect(body.tags).toEqual([3]);
+        return new Response(JSON.stringify({ id: 201, title: "Jujutsu Kaisen" }), { status: 201 });
+      }
+      return new Response("Not found", { status: 404 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const sonarr = new SonarrAdapter({
+      baseUrl: "http://sonarr:8989",
+      apiKey: "test-key",
+      defaultQualityProfileId: 2,
+      defaultRootFolderPath: "/tv",
+      animeQualityProfileId: 7,
+      animeRootFolderPath: "/anime",
+      animeTagIds: [3],
+    });
+
+    const result = await sonarr.submitRequest({
+      externalId: "95479",
+      tvdbId: "377543",
+      title: "Jujutsu Kaisen",
+      isAnime: true,
+    });
+
+    expect(result.status).toBe("processing");
+    expect(result.message).toContain("(Anime)");
   });
 });

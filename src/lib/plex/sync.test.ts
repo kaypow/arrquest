@@ -100,6 +100,8 @@ describe("Plex GUID parsing and availability enrichment", () => {
       year: 2022,
       releaseDate: "2022-08-21",
       runtimeMinutes: 60,
+      originalLanguage: "en",
+      isAnime: false,
       posterUrl: null,
       backdropUrl: null,
       voteAverage: 8.4,

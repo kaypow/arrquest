@@ -120,6 +120,9 @@ export default async function MediaDetailPage({
                     <span className="badge badge-neutral">
                       {detail.mediaType === "movie" ? "Movie" : "TV Series"}
                     </span>
+                    {detail.isAnime && (
+                      <span className="badge badge-amber">Anime</span>
+                    )}
                     <AvailabilityBadge status={detail.availability.status} />
                   </div>
 
@@ -188,6 +191,7 @@ export default async function MediaDetailPage({
                       mediaType={detail.mediaType}
                       externalId={String(detail.id)}
                       tvdbId={detail.tvdbId}
+                      isAnime={detail.isAnime}
                       title={detail.title}
                       year={detail.year}
                       posterUrl={detail.posterUrl}

@@ -14,6 +14,7 @@ interface RequestActionPanelProps {
   mediaType: DiscoverMediaType;
   externalId: string;
   tvdbId: string | null;
+  isAnime?: boolean;
   title: string;
   year: number | null;
   posterUrl: string | null;
@@ -26,6 +27,7 @@ export function RequestActionPanel({
   mediaType,
   externalId,
   tvdbId,
+  isAnime = false,
   title,
   year,
   posterUrl,
@@ -62,6 +64,7 @@ export function RequestActionPanel({
           mediaType,
           externalId,
           tvdbId,
+          isAnime,
           title,
           year,
           posterUrl,
