@@ -22,13 +22,18 @@ This single directory stores:
 
 ## 2. Deploy via Container Manager (`docker-compose.yml`)
 
-1. Copy `docker-compose.yml` (and the repository if building locally) to `/volume1/docker/arrquest/`.
-2. Update the volume mount and `APP_URL` in `docker-compose.yml`:
+Arrquest automatically builds and publishes multi-arch (`linux/amd64` & `linux/arm64`) Docker images to GitHub Container Registry (`ghcr.io/kaypow/arrquest:latest`) on every push to `main`.
+
+> **Private Repo Note:** Because `kaypow/arrquest` is a private repository, its GHCR package is private by default. On your Synology, either:
+> - **Option A (Recommended):** Create a GitHub Personal Access Token (classic) with `read:packages` scope, then add `ghcr.io` in **Container Manager → Registry → Settings** (or run `docker login ghcr.io -u kaypow` via SSH).
+> - **Option B:** Change the `arrquest` package visibility on GitHub to Public (code stays private; only the container image is pullable).
+
+1. Create `/volume1/docker/arrquest/docker-compose.yml`:
 
 ```yaml
 services:
   arrquest:
-    build: .
+    image: ghcr.io/kaypow/arrquest:latest
     container_name: arrquest
     restart: unless-stopped
     ports:
@@ -41,11 +46,13 @@ services:
       - /volume1/docker/arrquest/config:/config
 ```
 
-3. In **Synology Container Manager → Project → Create**, point to `/volume1/docker/arrquest` and start the project.
-4. Verify the container is healthy:
+2. In **Synology Container Manager → Project → Create**, point to `/volume1/docker/arrquest` and start the project.
+3. Verify the container is healthy:
    ```bash
    curl http://localhost:3000/api/health
    ```
+
+To update later, open the project in Container Manager and click **Action → Build / Pull** (or `docker compose pull && docker compose up -d`).
 
 ---
 

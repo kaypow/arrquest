@@ -1,6 +1,8 @@
 services:
   arrquest:
-    build: .
+    image: ghcr.io/kaypow/arrquest:latest
+    # Uncomment below (and comment out `image`) to build locally instead of pulling from GHCR:
+    # build: .
     container_name: arrquest
     restart: unless-stopped
     ports:
