@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   Plus,
+  RefreshCw,
   Save,
   Server,
   Shield,
@@ -63,6 +64,16 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
   const [services, setServices] = useState<ServiceRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [syncingPlex, setSyncingPlex] = useState(false);
+  const [plexSync, setPlexSync] = useState<{
+    lastSyncAt: string | null;
+    movieCount: number;
+    showCount: number;
+  }>({
+    lastSyncAt: null,
+    movieCount: 0,
+    showCount: 0,
+  });
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
@@ -80,10 +91,11 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
     let active = true;
     async function fetchInitial() {
       try {
-        const [settingsRes, usersRes, servicesRes] = await Promise.all([
+        const [settingsRes, usersRes, servicesRes, syncRes] = await Promise.all([
           fetch("/api/admin/settings"),
           fetch("/api/admin/users"),
           fetch("/api/admin/services"),
+          fetch("/api/admin/plex/sync"),
         ]);
 
         if (!active) return;
@@ -98,6 +110,9 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
         if (servicesRes.ok) {
           const sData = await servicesRes.json();
           setServices(sData.services || []);
+        }
+        if (syncRes.ok) {
+          setPlexSync(await syncRes.json());
         }
       } finally {
         if (active) {
@@ -117,6 +132,30 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
     setTimeout(() => {
       setFeedback((prev) => (prev?.text === text ? null : prev));
     }, 4000);
+  }
+
+  async function handleSyncPlex() {
+    setSyncingPlex(true);
+    try {
+      const res = await fetch("/api/admin/plex/sync", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Plex sync failed");
+      }
+      setPlexSync({
+        lastSyncAt: data.lastSyncAt,
+        movieCount: data.movieCount,
+        showCount: data.showCount,
+      });
+      flash(
+        "success",
+        `Synced ${data.syncedMovies} movies and ${data.syncedShows} TV shows from Plex.`
+      );
+    } catch (err) {
+      flash("error", err instanceof Error ? err.message : "Plex sync failed");
+    } finally {
+      setSyncingPlex(false);
+    }
   }
 
   async function handleGlobalApprovalMode(mode: GlobalApprovalMode) {
@@ -441,6 +480,7 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
       )}
 
       {!loading && tab === "plex" && (
+        <>
         <section className="panel">
           <div className="panel-header">
             <div>
@@ -530,6 +570,50 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
             </div>
           </form>
         </section>
+
+        <section className="panel">
+          <div className="panel-header">
+            <div>
+              <h2 className="panel-title">Plex Library Availability Sync</h2>
+              <p className="panel-desc">
+                Scans your Plex Movie and TV libraries (including available
+                seasons) to display &ldquo;On Plex&rdquo; and &ldquo;Partial&rdquo;
+                badges across Discover and search.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              id="btn-sync-plex"
+              className="btn btn-secondary"
+              disabled={syncingPlex}
+              onClick={handleSyncPlex}
+            >
+              <RefreshCw size={15} className={syncingPlex ? "spin" : undefined} />
+              <span>{syncingPlex ? "Syncing Library…" : "Sync Plex Library Now"}</span>
+            </button>
+          </div>
+
+          <div className="checklist-grid">
+            <div className="status-row">
+              <span>Movies Indexed</span>
+              <span className="badge badge-neutral">{plexSync.movieCount}</span>
+            </div>
+            <div className="status-row">
+              <span>TV Shows Indexed</span>
+              <span className="badge badge-neutral">{plexSync.showCount}</span>
+            </div>
+            <div className="status-row">
+              <span>Last Synced</span>
+              <span className="badge badge-neutral">
+                {plexSync.lastSyncAt
+                  ? new Date(plexSync.lastSyncAt).toLocaleString()
+                  : "Never"}
+              </span>
+            </div>
+          </div>
+        </section>
+        </>
       )}
 
       {!loading && tab === "services" && (

@@ -57,10 +57,10 @@ Most `*arr` apps (Sonarr, Radarr, Lidarr, Readarr, Whisparr) share the **Servarr
 - [x] Admin settings UI for configuring Plex and connected services
 
 ### Phase 2 — Discovery & Plex Library Awareness
-- [ ] TMDB integration: search (movies & TV), trending/popular feeds, detail pages (synopsis, trailer, cast, seasons)
-- [ ] Plex library sync job (initial scan + incremental sync) mapping Plex GUIDs (`tmdb://`, `tvdb://`, `imdb://`)
-- [ ] Availability badges across search and detail pages (`Available`, `Partially Available`, `Requested`, `Pending`)
-- [ ] Mobile-first responsive UI for browsing and searching
+- [x] TMDB integration: search (movies & TV), trending/popular feeds, detail pages (synopsis, trailer, cast, seasons)
+- [x] Plex library sync job (initial scan + on-demand sync) mapping Plex GUIDs (`tmdb://`, `tvdb://`, `imdb://`) and available TV seasons
+- [x] Availability badges across search and detail pages (`Available`, `Partially Available`, `Requested`, `Pending`)
+- [x] Mobile-first responsive UI for browsing and searching
 
 ### Phase 3 — Request Engine & Sonarr / Radarr Adapters
 - [ ] Implement core `FulfillmentAdapter` interface and shared `ServarrBaseAdapter`
