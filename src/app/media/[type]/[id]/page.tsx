@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { AvailabilityBadge } from "@/components/AvailabilityBadge";
+import { MediaCarousel } from "@/components/MediaCarousel";
 import { ReportIssueButton } from "@/components/ReportIssueButton";
 import { RequestActionPanel } from "@/components/RequestActionPanel";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -174,11 +175,21 @@ export default async function MediaDetailPage({
 
                   {detail.genres.length > 0 && (
                     <div className="detail-genres">
-                      {detail.genres.map((genre) => (
-                        <span key={genre} className="badge badge-neutral">
-                          {genre}
-                        </span>
-                      ))}
+                      {detail.genreItems && detail.genreItems.length > 0
+                        ? detail.genreItems.map((genre) => (
+                            <Link
+                              key={genre.id}
+                              href={`/browse?type=${detail.mediaType}&genre=${genre.id}`}
+                              className="badge badge-neutral genre-link"
+                            >
+                              {genre.name}
+                            </Link>
+                          ))
+                        : detail.genres.map((genre) => (
+                            <span key={genre} className="badge badge-neutral">
+                              {genre}
+                            </span>
+                          ))}
                     </div>
                   )}
 
@@ -292,6 +303,14 @@ export default async function MediaDetailPage({
                   ))}
                 </div>
               </section>
+            )}
+
+            {detail.recommendations && detail.recommendations.length > 0 && (
+              <MediaCarousel
+                id="recommendations-carousel"
+                title="More Like This"
+                items={detail.recommendations}
+              />
             )}
           </>
         )}

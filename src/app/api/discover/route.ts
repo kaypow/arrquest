@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { enrichMediaSummaries } from "@/lib/availability";
-import { getPopular, getTmdbApiKey, getTrending } from "@/lib/tmdb/client";
+import {
+  discoverMedia,
+  getMovieList,
+  getPopular,
+  getTmdbApiKey,
+  getTrending,
+  getTvList,
+} from "@/lib/tmdb/client";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -13,23 +20,51 @@ export async function GET() {
     return NextResponse.json({
       configured: false,
       trending: [],
+      nowPlaying: [],
+      upcomingMovies: [],
       popularMovies: [],
+      topRatedMovies: [],
       popularTv: [],
+      onTheAirTv: [],
+      popularAnime: [],
     });
   }
 
   try {
-    const [trending, popularMovies, popularTv] = await Promise.all([
+    const [
+      trending,
+      nowPlaying,
+      upcomingMovies,
+      popularMovies,
+      topRatedMovies,
+      popularTv,
+      onTheAirTv,
+      popularAnimeRes,
+    ] = await Promise.all([
       getTrending("all", "week"),
+      getMovieList("now_playing"),
+      getMovieList("upcoming"),
       getPopular("movie"),
+      getMovieList("top_rated"),
       getPopular("tv"),
+      getTvList("on_the_air"),
+      discoverMedia({
+        mediaType: "anime",
+        sortBy: "popularity.desc",
+        page: 1,
+      }),
     ]);
 
     return NextResponse.json({
       configured: true,
       trending: enrichMediaSummaries(trending),
+      nowPlaying: enrichMediaSummaries(nowPlaying),
+      upcomingMovies: enrichMediaSummaries(upcomingMovies),
       popularMovies: enrichMediaSummaries(popularMovies),
+      topRatedMovies: enrichMediaSummaries(topRatedMovies),
       popularTv: enrichMediaSummaries(popularTv),
+      onTheAirTv: enrichMediaSummaries(onTheAirTv),
+      popularAnime: enrichMediaSummaries(popularAnimeRes.results.slice(0, 18)),
     });
   } catch (error) {
     console.error("Failed to fetch TMDB discovery feeds:", error);

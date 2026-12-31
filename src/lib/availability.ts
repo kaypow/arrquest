@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { getDb } from "@/lib/db";
 import type {
+  AvailabilityFilter,
   AvailabilityInfo,
   DiscoverMediaType,
   MediaDetail,
@@ -203,9 +204,40 @@ export function enrichMediaDetail(
     availableOnPlex: availableSet.has(season.seasonNumber),
   }));
 
+  const recommendations =
+    detail.recommendations && detail.recommendations.length > 0
+      ? enrichMediaSummaries(detail.recommendations, db)
+      : detail.recommendations;
+
   return {
     ...detail,
     availability,
     seasons,
+    recommendations,
   };
+}
+
+export function filterByAvailability(
+  items: MediaSummary[],
+  filter: AvailabilityFilter
+): MediaSummary[] {
+  if (filter === "all") return items;
+  if (filter === "not_on_plex") {
+    return items.filter((item) => item.availability.status !== "available");
+  }
+  if (filter === "on_plex") {
+    return items.filter(
+      (item) =>
+        item.availability.status === "available" ||
+        item.availability.status === "partially_available"
+    );
+  }
+  if (filter === "requested") {
+    return items.filter(
+      (item) =>
+        item.availability.status === "pending" ||
+        item.availability.status === "processing"
+    );
+  }
+  return items;
 }
