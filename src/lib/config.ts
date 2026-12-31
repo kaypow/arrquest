@@ -77,6 +77,10 @@ export function getRequestOrigin(headers: Headers): string {
     .get("x-forwarded-host")
     ?.split(",")[0]
     ?.trim();
+  const forwardedPort = headers
+    .get("x-forwarded-port")
+    ?.split(",")[0]
+    ?.trim();
   const host = forwardedHost || headers.get("host") || "localhost:3000";
   const isLocalHost =
     host.startsWith("localhost") ||
@@ -84,7 +88,21 @@ export function getRequestOrigin(headers: Headers): string {
     host.startsWith("0.0.0.0");
   const proto = forwardedProto || (isLocalHost ? "http" : "https");
 
-  return `${proto}://${host}`;
+  const hasPort = host.startsWith("[")
+    ? /\]:\d+$/.test(host)
+    : /:\d+$/.test(host);
+  const isValidPort =
+    forwardedPort !== undefined && /^\d+$/.test(forwardedPort);
+  const isDefaultPort =
+    (proto === "https" && forwardedPort === "443") ||
+    (proto === "http" && forwardedPort === "80");
+
+  const hostWithPort =
+    isValidPort && !hasPort && !isDefaultPort
+      ? `${host}:${forwardedPort}`
+      : host;
+
+  return `${proto}://${hostWithPort}`;
 }
 
 export function isRequestHttps(headers: Headers): boolean {

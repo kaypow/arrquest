@@ -10,8 +10,8 @@ services:
     environment:
       - TZ=America/Los_Angeles
       - CONFIG_DIR=/config
-      # Set your public Synology DDNS URL behind the reverse proxy:
-      # - APP_URL=https://requests.yourdomain.synology.me
+      # Set your public Synology DDNS URL behind the reverse proxy (using a non-443 port):
+      # - APP_URL=https://your-nas.synology.me:5443
       # Optional: fixed secret for encrypting *arr API keys (auto-generated in /config/.secret if omitted)
       # - APP_SECRET=replace-with-random-hex
     volumes:
