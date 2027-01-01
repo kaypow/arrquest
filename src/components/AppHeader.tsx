@@ -29,61 +29,62 @@ export function AppHeader({ user }: AppHeaderProps) {
   return (
     <header className="app-header">
       <div className="header-inner">
-        <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
+        <Link
+          href="/"
+          className="brand-link"
+          id="nav-brand"
+          onClick={handleDiscoverNavClick}
+        >
+          <span className="brand-mark">A</span>
+          <span>Arrquest</span>
+        </Link>
+
+        <nav className="nav-links" aria-label="Primary navigation">
           <Link
             href="/"
-            className="brand-link"
-            id="nav-brand"
+            id="nav-discover"
+            className={`nav-link ${pathname === "/" ? "active" : ""}`}
             onClick={handleDiscoverNavClick}
           >
-            <span className="brand-mark">A</span>
-            <span>Arrquest</span>
+            <Compass size={16} />
+            <span>Discover</span>
           </Link>
 
-          <nav className="nav-links" aria-label="Primary navigation">
-            <Link
-              href="/"
-              id="nav-discover"
-              className={`nav-link ${pathname === "/" ? "active" : ""}`}
-              onClick={handleDiscoverNavClick}
-            >
-              <Compass size={16} />
-              <span>Discover</span>
-            </Link>
+          <Link
+            href="/browse"
+            id="nav-browse"
+            className={`nav-link ${pathname.startsWith("/browse") ? "active" : ""}`}
+          >
+            <LayoutGrid size={16} />
+            <span>Browse</span>
+          </Link>
 
-            <Link
-              href="/browse"
-              id="nav-browse"
-              className={`nav-link ${pathname.startsWith("/browse") ? "active" : ""}`}
-            >
-              <LayoutGrid size={16} />
-              <span>Browse</span>
-            </Link>
+          <Link
+            href="/requests"
+            id="nav-requests"
+            className={`nav-link ${pathname.startsWith("/requests") ? "active" : ""}`}
+          >
+            <Inbox size={16} />
+            <span>My Requests</span>
+          </Link>
 
+          {user.role === "admin" && (
             <Link
-              href="/requests"
-              id="nav-requests"
-              className={`nav-link ${pathname.startsWith("/requests") ? "active" : ""}`}
+              href="/admin"
+              id="nav-admin"
+              className={`nav-link ${pathname.startsWith("/admin") ? "active" : ""}`}
             >
-              <Inbox size={16} />
-              <span>My Requests</span>
+              <Settings size={16} />
+              <span>Admin</span>
             </Link>
-
-            {user.role === "admin" && (
-              <Link
-                href="/admin"
-                id="nav-admin"
-                className={`nav-link ${pathname.startsWith("/admin") ? "active" : ""}`}
-              >
-                <Settings size={16} />
-                <span>Admin</span>
-              </Link>
-            )}
-          </nav>
-        </div>
+          )}
+        </nav>
 
         <div className="header-user">
-          <div className="user-chip" title={`${user.username} (${user.role})`}>
+          <div
+            className={`user-chip${user.role === "admin" ? " user-chip-admin" : ""}`}
+            title={`${user.username} (${user.role})`}
+          >
             <span className="user-avatar">
               {user.avatar_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -104,6 +105,7 @@ export function AppHeader({ user }: AppHeaderProps) {
             className="btn btn-ghost"
             onClick={handleSignOut}
             title="Sign out"
+            aria-label="Sign out"
           >
             <LogOut size={16} />
           </button>
