@@ -1,6 +1,10 @@
 import type Database from "better-sqlite3";
 import nodemailer from "nodemailer";
-import webpush from "web-push";
+import {
+  generateVAPIDKeys,
+  sendNotification,
+  setVapidDetails,
+} from "web-push";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import { getDb, getSetting, setSetting } from "@/lib/db";
 
@@ -62,6 +66,20 @@ interface ChannelRow {
   updated_at: string;
 }
 
+export function normalizeVapidSubject(raw?: string): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) {
+    return "mailto:admin@arrquest.local";
+  }
+  if (/^(mailto:|https:\/\/)/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (trimmed.includes("@") && !trimmed.includes("://")) {
+    return `mailto:${trimmed}`;
+  }
+  return trimmed;
+}
+
 export function getOrCreateVapidKeys(db: Database.Database = getDb()): {
   publicKey: string;
   privateKey: string;
@@ -77,7 +95,7 @@ export function getOrCreateVapidKeys(db: Database.Database = getDb()): {
     }
   }
 
-  const generated = webpush.generateVAPIDKeys();
+  const generated = generateVAPIDKeys();
   setSetting("vapid_public_key", generated.publicKey, db);
   setSetting("vapid_private_key_enc", encryptSecret(generated.privateKey), db);
   return generated;
@@ -276,11 +294,12 @@ async function sendEmail(config: EmailConfig, payload: NotificationPayload) {
 async function sendWebPush(
   config: WebPushConfig,
   payload: NotificationPayload,
-  db: Database.Database
+  db: Database.Database,
+  options?: { strict?: boolean }
 ) {
   const { publicKey, privateKey } = getOrCreateVapidKeys(db);
-  webpush.setVapidDetails(
-    config.subject || "mailto:admin@arrquest.local",
+  setVapidDetails(
+    normalizeVapidSubject(config.subject),
     publicKey,
     privateKey
   );
@@ -309,9 +328,16 @@ async function sendWebPush(
       : []
   ) as Array<{ id: number; endpoint: string; p256dh: string; auth: string }>;
 
+  if (options?.strict && subs.length === 0) {
+    throw new Error(
+      "No subscribed browsers found for your account. Click 'Enable on This Browser' first."
+    );
+  }
+
+  let firstError: unknown = null;
   for (const sub of subs) {
     try {
-      await webpush.sendNotification(
+      await sendNotification(
         {
           endpoint: sub.endpoint,
           keys: { p256dh: sub.p256dh, auth: sub.auth },
@@ -330,7 +356,16 @@ async function sendWebPush(
       if (statusCode === 404 || statusCode === 410) {
         db.prepare("DELETE FROM push_subscriptions WHERE id = ?").run(sub.id);
       }
+      if (options?.strict && !firstError) {
+        firstError = err;
+      }
     }
+  }
+
+  if (options?.strict && firstError) {
+    throw firstError instanceof Error
+      ? firstError
+      : new Error("Failed to send Web Push notification.");
   }
 }
 
@@ -409,6 +444,6 @@ export async function sendTestNotification(
   } else if (channelType === "email") {
     await sendEmail(cfg as EmailConfig, testPayload);
   } else if (channelType === "webpush") {
-    await sendWebPush(cfg as WebPushConfig, testPayload, db);
+    await sendWebPush(cfg as WebPushConfig, testPayload, db, { strict: true });
   }
 }
