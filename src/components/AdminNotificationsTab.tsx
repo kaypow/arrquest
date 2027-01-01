@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { Bell, Copy, RefreshCw, Save, Send } from "lucide-react";
+import {
+  PUSH_STATE_CHANGED_EVENT,
+  subscribeBrowserToPush,
+} from "@/lib/push/client";
 
 interface ChannelItem {
   channelType: "discord" | "telegram" | "email" | "webpush";
@@ -21,18 +25,6 @@ interface WebhookUrls {
 
 interface AdminNotificationsTabProps {
   onFlash: (type: "success" | "error", text: string) => void;
-}
-
-function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const rawData = atob(base64);
-  const buffer = new ArrayBuffer(rawData.length);
-  const outputArray = new Uint8Array(buffer);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
 }
 
 export function AdminNotificationsTab({ onFlash }: AdminNotificationsTabProps) {
@@ -133,6 +125,9 @@ export function AdminNotificationsTab({ onFlash }: AdminNotificationsTabProps) {
         byType[item.channelType] = item;
       }
       setChannels(byType);
+      if (type === "webpush") {
+        window.dispatchEvent(new Event(PUSH_STATE_CHANGED_EVENT));
+      }
       onFlash("success", `Saved ${type} notification settings.`);
     } catch (err) {
       onFlash("error", err instanceof Error ? err.message : "Save failed");
@@ -160,29 +155,9 @@ export function AdminNotificationsTab({ onFlash }: AdminNotificationsTabProps) {
   }
 
   async function subscribeBrowserPush() {
-    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
-      onFlash("error", "Web Push is not supported in this browser.");
-      return;
-    }
     setBusyKey("subscribe-push");
     try {
-      const perm = await Notification.requestPermission();
-      if (perm !== "granted") {
-        throw new Error("Browser notification permission was denied.");
-      }
-      const keyRes = await fetch("/api/push/subscribe");
-      const { vapidPublicKey } = await keyRes.json();
-      const reg = await navigator.serviceWorker.register("/sw.js");
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-      });
-      const saveRes = await fetch("/api/push/subscribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(sub.toJSON()),
-      });
-      if (!saveRes.ok) throw new Error("Failed to save push subscription");
+      await subscribeBrowserToPush();
       onFlash("success", "Subscribed this browser to Arrquest push notifications.");
     } catch (err) {
       onFlash("error", err instanceof Error ? err.message : "Push setup failed");

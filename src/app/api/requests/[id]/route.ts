@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDb } from "@/lib/db";
-import { getRequestById } from "@/lib/requests/engine";
+import {
+  cancelMediaRequest,
+  RequestActionError,
+} from "@/lib/requests/engine";
 
 export async function DELETE(
   _req: NextRequest,
@@ -18,22 +20,20 @@ export async function DELETE(
     return NextResponse.json({ error: "Invalid request id" }, { status: 400 });
   }
 
-  const existing = getRequestById(requestId);
-  if (!existing) {
-    return NextResponse.json({ error: "Request not found" }, { status: 404 });
-  }
-
-  const isOwner = existing.user_id === user.id;
-  const isAdmin = user.role === "admin";
-
-  if (!isAdmin && (!isOwner || existing.status !== "pending")) {
+  try {
+    cancelMediaRequest({
+      requestId,
+      userId: user.id,
+      isAdmin: user.role === "admin",
+    });
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    if (err instanceof RequestActionError) {
+      return NextResponse.json({ error: err.message }, { status: err.statusCode });
+    }
     return NextResponse.json(
-      { error: "Only pending requests can be canceled by the requester." },
-      { status: 403 }
+      { error: "Failed to cancel request" },
+      { status: 500 }
     );
   }
-
-  const db = getDb();
-  db.prepare("DELETE FROM media_requests WHERE id = ?").run(requestId);
-  return NextResponse.json({ ok: true });
 }

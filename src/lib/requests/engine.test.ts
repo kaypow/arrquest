@@ -5,9 +5,12 @@ import { encryptSecret } from "@/lib/crypto";
 import { createDatabase } from "@/lib/db";
 import {
   approveAndFulfillRequest,
+  cancelMediaRequest,
   canTransitionStatus,
   createMediaRequest,
   declineRequest,
+  getRequestById,
+  RequestActionError,
 } from "./engine";
 
 function makeFakeAdapter(status: "processing" | "available" = "processing"): FulfillmentAdapter {
@@ -146,5 +149,97 @@ describe("request engine & state machine", () => {
 
     expect(declined.status).toBe("declined");
     expect(declined.decision_note).toBe("Not released digitally yet");
+  });
+
+  it("allows admins to cancel failed requests and enforces owner permissions", async () => {
+    const db = createDatabase(":memory:");
+    const admin = upsertPlexUser(
+      { plexId: "1", username: "owner", email: null, avatarUrl: null },
+      db
+    );
+    const friend = upsertPlexUser(
+      { plexId: "2", username: "friend", email: null, avatarUrl: null },
+      db
+    );
+    const otherUser = upsertPlexUser(
+      { plexId: "3", username: "other", email: null, avatarUrl: null },
+      db
+    );
+
+    const pendingReq = await createMediaRequest(
+      {
+        user: { ...friend, effective_approval_mode: "manual" },
+        mediaType: "movie",
+        externalId: "101",
+        title: "Pending Movie",
+      },
+      db
+    );
+
+    // Non-owner cannot cancel someone else's pending request
+    expect(() =>
+      cancelMediaRequest(
+        { requestId: pendingReq.id, userId: otherUser.id, isAdmin: false },
+        db
+      )
+    ).toThrowError(RequestActionError);
+    try {
+      cancelMediaRequest(
+        { requestId: pendingReq.id, userId: otherUser.id, isAdmin: false },
+        db
+      );
+    } catch (err) {
+      expect((err as RequestActionError).statusCode).toBe(403);
+    }
+
+    // Owner can cancel their own pending request
+    cancelMediaRequest(
+      { requestId: pendingReq.id, userId: friend.id, isAdmin: false },
+      db
+    );
+    expect(getRequestById(pendingReq.id, db)).toBeNull();
+
+    // Auto-approved request with no service configured becomes failed
+    const failedReq = await createMediaRequest(
+      {
+        user: { ...friend, effective_approval_mode: "auto" },
+        mediaType: "movie",
+        externalId: "102",
+        title: "Failed Movie",
+      },
+      db
+    );
+    expect(failedReq.status).toBe("failed");
+
+    // Non-admin owner cannot cancel a failed request
+    try {
+      cancelMediaRequest(
+        { requestId: failedReq.id, userId: friend.id, isAdmin: false },
+        db
+      );
+      expect.unreachable("Expected 403 error for non-admin failed cancel");
+    } catch (err) {
+      expect(err).toBeInstanceOf(RequestActionError);
+      expect((err as RequestActionError).statusCode).toBe(403);
+    }
+
+    // Admin can cancel the failed request
+    cancelMediaRequest(
+      { requestId: failedReq.id, userId: admin.id, isAdmin: true },
+      db
+    );
+    expect(getRequestById(failedReq.id, db)).toBeNull();
+
+    // Missing request throws 404
+    try {
+      cancelMediaRequest(
+        { requestId: 999999, userId: admin.id, isAdmin: true },
+        db
+      );
+      expect.unreachable("Expected 404 error for missing request");
+    } catch (err) {
+      expect(err).toBeInstanceOf(RequestActionError);
+      expect((err as RequestActionError).statusCode).toBe(404);
+    }
   });
 });

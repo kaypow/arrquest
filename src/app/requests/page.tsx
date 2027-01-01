@@ -17,7 +17,10 @@ export default async function RequestsPage() {
   return (
     <>
       <AppHeader user={user} />
-      <RequestsDashboard initialRequests={requests} />
+      <RequestsDashboard
+        initialRequests={requests}
+        isAdmin={user.role === "admin"}
+      />
     </>
   );
 }

@@ -12,6 +12,7 @@ import {
   Download,
   RefreshCw,
   Search,
+  Trash2,
   X,
   XCircle,
 } from "lucide-react";
@@ -30,6 +31,7 @@ interface AdminApprovalQueueProps {
   requests: MediaRequestWithUser[];
   services: ServiceSummary[];
   onUpdated: (updated: MediaRequestWithUser) => void;
+  onDeleted: (deletedId: number) => void;
   onFlash: (type: "success" | "error", text: string) => void;
 }
 
@@ -61,6 +63,7 @@ export function AdminApprovalQueue({
   requests,
   services,
   onUpdated,
+  onDeleted,
   onFlash,
 }: AdminApprovalQueueProps) {
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -127,6 +130,23 @@ export function AdminApprovalQueue({
       onFlash("success", `Declined "${req.title}".`);
     } catch (err) {
       onFlash("error", err instanceof Error ? err.message : "Decline failed");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleCancel(req: MediaRequestWithUser) {
+    setBusyId(req.id);
+    try {
+      const res = await fetch(`/api/requests/${req.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Cancel failed");
+      onDeleted(req.id);
+      onFlash("success", `Canceled request for "${req.title}".`);
+    } catch (err) {
+      onFlash("error", err instanceof Error ? err.message : "Cancel failed");
     } finally {
       setBusyId(null);
     }
@@ -206,8 +226,9 @@ export function AdminApprovalQueue({
               Pending &amp; Failed Queue ({actionable.length})
             </h2>
             <p className="panel-desc">
-              Approve requests to send them straight to Sonarr or Radarr (with
-              optional profile/folder overrides), or decline with a reason.
+              Approve pending requests to send them to Sonarr or Radarr (with
+              optional profile/folder overrides), decline with a reason, or retry
+              or cancel failed dispatches.
             </p>
           </div>
         </div>
@@ -336,6 +357,17 @@ export function AdminApprovalQueue({
                           onClick={() => handleDecline(req)}
                         >
                           <X size={14} /> Decline
+                        </button>
+                      )}
+
+                      {req.status === "failed" && (
+                        <button
+                          type="button"
+                          className="btn btn-danger"
+                          disabled={busyId === req.id}
+                          onClick={() => handleCancel(req)}
+                        >
+                          <Trash2 size={14} /> Cancel
                         </button>
                       )}
                     </div>

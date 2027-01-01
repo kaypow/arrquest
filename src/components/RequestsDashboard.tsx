@@ -17,6 +17,7 @@ import type { MediaRequestWithUser, RequestStatus } from "@/lib/requests/engine"
 
 interface RequestsDashboardProps {
   initialRequests: MediaRequestWithUser[];
+  isAdmin?: boolean;
 }
 
 function StatusBadge({ status }: { status: RequestStatus }) {
@@ -55,7 +56,10 @@ function StatusBadge({ status }: { status: RequestStatus }) {
   }
 }
 
-export function RequestsDashboard({ initialRequests }: RequestsDashboardProps) {
+export function RequestsDashboard({
+  initialRequests,
+  isAdmin = false,
+}: RequestsDashboardProps) {
   const [requests, setRequests] = useState<MediaRequestWithUser[]>(initialRequests);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -194,7 +198,8 @@ export function RequestsDashboard({ initialRequests }: RequestsDashboardProps) {
                 </div>
               </div>
 
-              {req.status === "pending" && (
+              {(req.status === "pending" ||
+                (isAdmin && req.status === "failed")) && (
                 <button
                   type="button"
                   className="btn btn-danger"

@@ -58,6 +58,41 @@ export function canTransitionStatus(
   return VALID_TRANSITIONS[from].includes(to);
 }
 
+export class RequestActionError extends Error {
+  public readonly statusCode: number;
+
+  constructor(message: string, statusCode: number) {
+    super(message);
+    this.name = "RequestActionError";
+    this.statusCode = statusCode;
+  }
+}
+
+export function cancelMediaRequest(
+  params: {
+    requestId: number;
+    userId: number;
+    isAdmin: boolean;
+  },
+  db: Database.Database = getDb()
+): MediaRequestWithUser {
+  const existing = getRequestById(params.requestId, db);
+  if (!existing) {
+    throw new RequestActionError("Request not found", 404);
+  }
+
+  const isOwner = existing.user_id === params.userId;
+  if (!params.isAdmin && (!isOwner || existing.status !== "pending")) {
+    throw new RequestActionError(
+      "Only pending requests can be canceled by the requester.",
+      403
+    );
+  }
+
+  db.prepare("DELETE FROM media_requests WHERE id = ?").run(params.requestId);
+  return existing;
+}
+
 function parseSeasons(raw: string | null): number[] {
   if (!raw) return [];
   try {

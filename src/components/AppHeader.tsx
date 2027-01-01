@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Compass, Inbox, LayoutGrid, LogOut, Settings } from "lucide-react";
+import { PushNotificationBell } from "@/components/PushNotificationBell";
 import type { SessionUser } from "@/lib/auth/session";
 import { RESET_DISCOVER_EVENT } from "@/lib/navigation-history";
 
@@ -98,6 +99,8 @@ export function AppHeader({ user }: AppHeaderProps) {
               <span className="badge badge-amber">Admin</span>
             )}
           </div>
+
+          <PushNotificationBell isAdmin={user.role === "admin"} />
 
           <button
             type="button"

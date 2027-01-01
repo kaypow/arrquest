@@ -1,5 +1,7 @@
+import { APP_VERSION } from "@/lib/version";
+
 const PLEX_PRODUCT = "Arrquest";
-const PLEX_VERSION = "0.1.0";
+const PLEX_VERSION = APP_VERSION;
 
 export interface PlexPinResponse {
   id: number;

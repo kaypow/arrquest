@@ -60,7 +60,13 @@ interface SettingsState {
 
 type AdminTab = "queue" | "issues" | "approvals" | "plex" | "services" | "notifications";
 
-export function AdminConsole({ currentUserId }: { currentUserId: number }) {
+export function AdminConsole({
+  currentUserId,
+  appVersion,
+}: {
+  currentUserId: number;
+  appVersion: string;
+}) {
   const [tab, setTab] = useState<AdminTab>("queue");
   const [settings, setSettings] = useState<SettingsState>({
     approvalMode: "manual",
@@ -336,6 +342,13 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
             services.
           </p>
         </div>
+        <span
+          id="admin-app-version"
+          className="badge badge-neutral admin-version-badge"
+          title={`Arrquest v${appVersion}`}
+        >
+          Arrquest v{appVersion}
+        </span>
       </div>
 
       <div className="tab-bar" role="tablist" aria-label="Admin sections">
@@ -350,8 +363,14 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
           <Inbox size={15} />
           <span>
             Approval Queue
-            {requests.filter((r) => r.status === "pending").length > 0
-              ? ` (${requests.filter((r) => r.status === "pending").length})`
+            {requests.filter(
+              (r) => r.status === "pending" || r.status === "failed"
+            ).length > 0
+              ? ` (${
+                  requests.filter(
+                    (r) => r.status === "pending" || r.status === "failed"
+                  ).length
+                })`
               : ""}
           </span>
         </button>
@@ -443,6 +462,9 @@ export function AdminConsole({ currentUserId }: { currentUserId: number }) {
             setRequests((prev) =>
               prev.map((r) => (r.id === updated.id ? updated : r))
             )
+          }
+          onDeleted={(deletedId) =>
+            setRequests((prev) => prev.filter((r) => r.id !== deletedId))
           }
         />
       )}
