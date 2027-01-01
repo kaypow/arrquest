@@ -1,14 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Download,
   RefreshCw,
+  Search,
   X,
   XCircle,
 } from "lucide-react";
@@ -38,6 +41,22 @@ function parseSettings(raw: string): StoredServiceSettings {
   }
 }
 
+function formatRequestDate(raw: string): string {
+  const normalized = raw.includes("T") ? raw : `${raw.replace(" ", "T")}Z`;
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+type HistoryStatusFilter = "all" | "processing" | "available" | "declined";
+type HistoryPageSize = 25 | 50 | 100 | "all";
+
 export function AdminApprovalQueue({
   requests,
   services,
@@ -57,6 +76,10 @@ export function AdminApprovalQueue({
       }
     >
   >({});
+  const [historyStatus, setHistoryStatus] = useState<HistoryStatusFilter>("all");
+  const [historySearch, setHistorySearch] = useState("");
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPageSize, setHistoryPageSize] = useState<HistoryPageSize>(25);
 
   async function handleApprove(req: MediaRequestWithUser) {
     setBusyId(req.id);
@@ -109,12 +132,70 @@ export function AdminApprovalQueue({
     }
   }
 
-  const actionable = requests.filter(
-    (r) => r.status === "pending" || r.status === "failed"
+  const actionable = useMemo(
+    () => requests.filter((r) => r.status === "pending" || r.status === "failed"),
+    [requests]
   );
-  const history = requests.filter(
-    (r) => r.status !== "pending" && r.status !== "failed"
+  const history = useMemo(
+    () => requests.filter((r) => r.status !== "pending" && r.status !== "failed"),
+    [requests]
   );
+
+  const historyCounts = useMemo(() => {
+    let processing = 0;
+    let available = 0;
+    let declined = 0;
+    for (const r of history) {
+      if (r.status === "processing" || r.status === "approved") {
+        processing += 1;
+      } else if (r.status === "available") {
+        available += 1;
+      } else if (r.status === "declined") {
+        declined += 1;
+      }
+    }
+    return {
+      all: history.length,
+      processing,
+      available,
+      declined,
+    };
+  }, [history]);
+
+  const filteredHistory = useMemo(() => {
+    const query = historySearch.trim().toLowerCase();
+    return history.filter((r) => {
+      if (historyStatus === "processing") {
+        if (r.status !== "processing" && r.status !== "approved") return false;
+      } else if (historyStatus !== "all" && r.status !== historyStatus) {
+        return false;
+      }
+
+      if (!query) return true;
+      const haystack = [
+        r.title,
+        r.requester_username,
+        r.decider_username ?? "",
+        r.service_name ?? "",
+        r.decision_note ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [history, historyStatus, historySearch]);
+
+  const totalPages =
+    historyPageSize === "all"
+      ? 1
+      : Math.max(1, Math.ceil(filteredHistory.length / historyPageSize));
+  const safePage = Math.min(historyPage, totalPages);
+  const pageStartIndex =
+    historyPageSize === "all" ? 0 : (safePage - 1) * historyPageSize;
+  const visibleHistory =
+    historyPageSize === "all"
+      ? filteredHistory
+      : filteredHistory.slice(pageStartIndex, pageStartIndex + historyPageSize);
 
   return (
     <>
@@ -389,49 +470,268 @@ export function AdminApprovalQueue({
         <section className="panel">
           <div className="panel-header">
             <div>
-              <h2 className="panel-title">Recent Decisions ({history.length})</h2>
+              <h2 className="panel-title">Request History ({history.length})</h2>
+              <p className="panel-desc">
+                Browse all approved, processing, available, and declined requests.
+              </p>
             </div>
           </div>
 
-          <div className="service-list">
-            {history.slice(0, 15).map((req) => (
-              <div key={req.id} className="service-row">
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <strong>{req.title}</strong>
-                    <span
-                      className={`badge ${
-                        req.status === "available"
-                          ? "badge-green"
-                          : req.status === "declined"
-                          ? "badge-red"
-                          : "badge-amber"
-                      }`}
-                    >
-                      {req.status === "available" ? (
-                        <>
-                          <CheckCircle2 size={12} /> Available
-                        </>
-                      ) : req.status === "declined" ? (
-                        <>
-                          <XCircle size={12} /> Declined
-                        </>
-                      ) : (
-                        <>
-                          <Download size={12} /> Processing
-                        </>
-                      )}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 4 }}>
-                    Requested by {req.requester_username}
-                    {req.service_name ? ` • ${req.service_name}` : ""}
-                    {req.decision_note ? ` • ${req.decision_note}` : ""}
-                  </div>
-                </div>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              marginBottom: 16,
+            }}
+          >
+            <div
+              className="filter-pills"
+              role="group"
+              aria-label="Filter history by status"
+              style={{ marginTop: 0 }}
+            >
+              {(
+                [
+                  { id: "all", label: `All (${historyCounts.all})` },
+                  {
+                    id: "processing",
+                    label: `Processing (${historyCounts.processing})`,
+                  },
+                  {
+                    id: "available",
+                    label: `Available (${historyCounts.available})`,
+                  },
+                  {
+                    id: "declined",
+                    label: `Declined (${historyCounts.declined})`,
+                  },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`filter-pill ${
+                    historyStatus === opt.id ? "active" : ""
+                  }`}
+                  onClick={() => {
+                    setHistoryStatus(opt.id);
+                    setHistoryPage(1);
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 8,
+              }}
+            >
+              <div style={{ position: "relative", width: 260, maxWidth: "100%" }}>
+                <Search
+                  size={14}
+                  aria-hidden="true"
+                  style={{
+                    position: "absolute",
+                    left: 11,
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    color: "var(--text-muted)",
+                    pointerEvents: "none",
+                  }}
+                />
+                <input
+                  type="search"
+                  className="input"
+                  style={{ paddingLeft: 32 }}
+                  aria-label="Filter request history"
+                  placeholder="Search title, user, service, or note…"
+                  value={historySearch}
+                  onChange={(e) => {
+                    setHistorySearch(e.target.value);
+                    setHistoryPage(1);
+                  }}
+                />
               </div>
-            ))}
+
+              <select
+                className="select"
+                style={{ width: 128 }}
+                aria-label="Items per page"
+                value={historyPageSize === "all" ? "all" : String(historyPageSize)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setHistoryPageSize(
+                    val === "all" ? "all" : (Number(val) as 25 | 50 | 100)
+                  );
+                  setHistoryPage(1);
+                }}
+              >
+                <option value="25">25 / page</option>
+                <option value="50">50 / page</option>
+                <option value="100">100 / page</option>
+                <option value="all">Show all</option>
+              </select>
+            </div>
           </div>
+
+          {filteredHistory.length === 0 ? (
+            <p style={{ color: "var(--text-muted)", fontSize: 14 }}>
+              No matching requests in history.
+            </p>
+          ) : (
+            <div className="service-list">
+              {visibleHistory.map((req) => {
+                const formattedDate = formatRequestDate(req.created_at);
+                return (
+                  <div key={req.id} className="service-row">
+                    <div>
+                      <div
+                        style={{
+                          display: "flex",
+                          flexWrap: "wrap",
+                          alignItems: "center",
+                          gap: 8,
+                        }}
+                      >
+                        <Link
+                          href={`/media/${req.media_type}/${req.external_id}`}
+                          style={{ fontWeight: 600 }}
+                        >
+                          {req.title}
+                          {req.year ? ` (${req.year})` : ""}
+                        </Link>
+                        <span
+                          className={`badge ${
+                            req.status === "available"
+                              ? "badge-green"
+                              : req.status === "declined"
+                              ? "badge-red"
+                              : "badge-amber"
+                          }`}
+                        >
+                          {req.status === "available" ? (
+                            <>
+                              <CheckCircle2 size={12} /> Available
+                            </>
+                          ) : req.status === "declined" ? (
+                            <>
+                              <XCircle size={12} /> Declined
+                            </>
+                          ) : req.status === "approved" ? (
+                            <>
+                              <Download size={12} /> Approved
+                            </>
+                          ) : (
+                            <>
+                              <Download size={12} /> Processing
+                            </>
+                          )}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 13,
+                          color: "var(--text-muted)",
+                          marginTop: 4,
+                        }}
+                      >
+                        Requested by {req.requester_username} •{" "}
+                        {req.media_type === "movie" ? "Movie" : "TV Series"}
+                        {req.seasons.length > 0
+                          ? ` • Seasons ${req.seasons.join(", ")}`
+                          : ""}
+                        {req.service_name ? ` • ${req.service_name}` : ""}
+                        {formattedDate ? ` • ${formattedDate}` : ""}
+                        {req.decision_note ? ` • ${req.decision_note}` : ""}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {filteredHistory.length > 0 && (
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                marginTop: 16,
+                paddingTop: 14,
+                borderTop: "1px solid var(--border-subtle)",
+                fontSize: 13,
+                color: "var(--text-muted)",
+              }}
+            >
+              <span>
+                Showing {pageStartIndex + 1}–
+                {pageStartIndex + visibleHistory.length} of{" "}
+                {filteredHistory.length}
+                {filteredHistory.length !== history.length
+                  ? ` (${history.length} total)`
+                  : ""}
+              </span>
+
+              {historyPageSize !== "all" && totalPages > 1 && (
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    gap: 8,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ padding: "6px 12px", fontSize: 13 }}
+                    disabled={safePage <= 1}
+                    onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft size={14} />
+                    <span>Previous</span>
+                  </button>
+                  <span style={{ padding: "0 4px" }}>
+                    Page {safePage} of {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ padding: "6px 12px", fontSize: 13 }}
+                    disabled={safePage >= totalPages}
+                    onClick={() =>
+                      setHistoryPage((p) => Math.min(totalPages, p + 1))
+                    }
+                  >
+                    <span>Next</span>
+                    <ChevronRight size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    style={{ fontSize: 13 }}
+                    onClick={() => {
+                      setHistoryPageSize("all");
+                      setHistoryPage(1);
+                    }}
+                  >
+                    Show All
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </section>
       )}
     </>
