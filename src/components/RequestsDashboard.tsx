@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -12,6 +12,7 @@ import {
   Tv,
   XCircle,
 } from "lucide-react";
+import { saveLastBrowseUrl } from "@/lib/navigation-history";
 import type { MediaRequestWithUser, RequestStatus } from "@/lib/requests/engine";
 
 interface RequestsDashboardProps {
@@ -58,6 +59,10 @@ export function RequestsDashboard({ initialRequests }: RequestsDashboardProps) {
   const [requests, setRequests] = useState<MediaRequestWithUser[]>(initialRequests);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    saveLastBrowseUrl("/requests");
+  }, []);
 
   async function handleCancel(id: number) {
     setBusyId(id);

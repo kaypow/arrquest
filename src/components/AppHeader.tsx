@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Compass, Inbox, LayoutGrid, LogOut, Settings } from "lucide-react";
 import type { SessionUser } from "@/lib/auth/session";
+import { RESET_DISCOVER_EVENT } from "@/lib/navigation-history";
 
 interface AppHeaderProps {
   user: SessionUser;
@@ -19,11 +20,22 @@ export function AppHeader({ user }: AppHeaderProps) {
     router.refresh();
   }
 
+  function handleDiscoverNavClick() {
+    if (pathname === "/") {
+      window.dispatchEvent(new Event(RESET_DISCOVER_EVENT));
+    }
+  }
+
   return (
     <header className="app-header">
       <div className="header-inner">
         <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
-          <Link href="/" className="brand-link" id="nav-brand">
+          <Link
+            href="/"
+            className="brand-link"
+            id="nav-brand"
+            onClick={handleDiscoverNavClick}
+          >
             <span className="brand-mark">A</span>
             <span>Arrquest</span>
           </Link>
@@ -33,6 +45,7 @@ export function AppHeader({ user }: AppHeaderProps) {
               href="/"
               id="nav-discover"
               className={`nav-link ${pathname === "/" ? "active" : ""}`}
+              onClick={handleDiscoverNavClick}
             >
               <Compass size={16} />
               <span>Discover</span>

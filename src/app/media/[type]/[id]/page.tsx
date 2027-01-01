@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import {
-  ArrowLeft,
   Calendar,
   Clock,
   Film,
@@ -12,6 +11,7 @@ import {
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { AvailabilityBadge } from "@/components/AvailabilityBadge";
+import { MediaBackButton } from "@/components/MediaBackButton";
 import { MediaCarousel } from "@/components/MediaCarousel";
 import { ReportIssueButton } from "@/components/ReportIssueButton";
 import { RequestActionPanel } from "@/components/RequestActionPanel";
@@ -63,10 +63,7 @@ export default async function MediaDetailPage({
       <AppHeader user={user} />
       <main className="page-shell">
         <div style={{ marginBottom: 18 }}>
-          <Link href="/" className="btn btn-ghost" id="btn-back-discover">
-            <ArrowLeft size={16} />
-            <span>Back to Discover</span>
-          </Link>
+          <MediaBackButton />
         </div>
 
         {loadError || !detail ? (

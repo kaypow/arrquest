@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -12,6 +12,12 @@ import {
   Settings,
   X,
 } from "lucide-react";
+import {
+  buildDiscoverUrl,
+  RESET_DISCOVER_EVENT,
+  saveLastBrowseUrl,
+  type DiscoverSearchFilter,
+} from "@/lib/navigation-history";
 import type { MediaSummary } from "@/lib/tmdb/client";
 import { MediaCard } from "./MediaCard";
 import { MediaCarousel } from "./MediaCarousel";
@@ -20,6 +26,12 @@ interface DiscoverViewProps {
   isAdmin: boolean;
   isAutoApproved: boolean;
   initialConfigured: boolean;
+  initialQuery?: string;
+  initialFilter?: DiscoverSearchFilter;
+  initialSearchResults?: MediaSummary[] | null;
+  initialSearchPage?: number;
+  initialSearchTotalPages?: number;
+  initialSearchTotalResults?: number;
   initialTrending: MediaSummary[];
   initialNowPlaying: MediaSummary[];
   initialUpcomingMovies: MediaSummary[];
@@ -30,8 +42,6 @@ interface DiscoverViewProps {
   initialPopularAnime: MediaSummary[];
   initialError?: string | null;
 }
-
-type SearchFilter = "all" | "movie" | "tv";
 
 const QUICK_BROWSE_LINKS = [
   { label: "Anime", href: "/browse?type=anime" },
@@ -48,6 +58,12 @@ export function DiscoverView({
   isAdmin,
   isAutoApproved,
   initialConfigured,
+  initialQuery = "",
+  initialFilter = "all",
+  initialSearchResults = null,
+  initialSearchPage = 1,
+  initialSearchTotalPages = 0,
+  initialSearchTotalResults = 0,
   initialTrending,
   initialNowPlaying,
   initialUpcomingMovies,
@@ -58,19 +74,61 @@ export function DiscoverView({
   initialPopularAnime,
   initialError = null,
 }: DiscoverViewProps) {
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<SearchFilter>("all");
-  const [searchResults, setSearchResults] = useState<MediaSummary[] | null>(null);
-  const [searchPage, setSearchPage] = useState(1);
-  const [searchTotalPages, setSearchTotalPages] = useState(0);
-  const [searchTotalResults, setSearchTotalResults] = useState(0);
+  const [query, setQuery] = useState(initialQuery);
+  const [filter, setFilter] = useState<DiscoverSearchFilter>(initialFilter);
+  const [searchResults, setSearchResults] = useState<MediaSummary[] | null>(
+    initialSearchResults
+  );
+  const [searchPage, setSearchPage] = useState(initialSearchPage);
+  const [searchTotalPages, setSearchTotalPages] = useState(
+    initialSearchTotalPages
+  );
+  const [searchTotalResults, setSearchTotalResults] = useState(
+    initialSearchTotalResults
+  );
   const [searching, setSearching] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(initialError);
+  const lastFetchedKeyRef = useRef(
+    initialSearchResults !== null
+      ? `${initialQuery.trim()}|${initialFilter}`
+      : ""
+  );
+
+  useEffect(() => {
+    const nextUrl = buildDiscoverUrl(query, filter, searchPage);
+    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+      window.history.replaceState(window.history.state, "", nextUrl);
+    }
+    saveLastBrowseUrl(nextUrl);
+  }, [query, filter, searchPage]);
+
+  useEffect(() => {
+    function handleReset() {
+      lastFetchedKeyRef.current = "";
+      setQuery("");
+      setFilter("all");
+      setSearchResults(null);
+      setSearchPage(1);
+      setSearchTotalPages(0);
+      setSearchTotalResults(0);
+      setSearchError(null);
+    }
+
+    window.addEventListener(RESET_DISCOVER_EVENT, handleReset);
+    return () => {
+      window.removeEventListener(RESET_DISCOVER_EVENT, handleReset);
+    };
+  }, []);
 
   useEffect(() => {
     const trimmed = query.trim();
     if (!initialConfigured || trimmed.length < 2) {
+      return;
+    }
+
+    const fetchKey = `${trimmed}|${filter}`;
+    if (fetchKey === lastFetchedKeyRef.current) {
       return;
     }
 
@@ -91,6 +149,7 @@ export function DiscoverView({
           setSearchTotalPages(0);
           setSearchTotalResults(0);
         } else {
+          lastFetchedKeyRef.current = fetchKey;
           setSearchResults(data.results || []);
           setSearchPage(data.page || 1);
           setSearchTotalPages(data.totalPages || 0);
@@ -199,9 +258,10 @@ export function DiscoverView({
             onChange={(e) => {
               const next = e.target.value;
               setQuery(next);
+              setSearchPage(1);
               if (next.trim().length < 2) {
+                lastFetchedKeyRef.current = "";
                 setSearchResults(null);
-                setSearchPage(1);
                 setSearchTotalPages(0);
                 setSearchTotalResults(0);
                 setSearchError(null);
@@ -220,6 +280,7 @@ export function DiscoverView({
               className="btn btn-ghost"
               aria-label="Clear search"
               onClick={() => {
+                lastFetchedKeyRef.current = "";
                 setQuery("");
                 setSearchResults(null);
                 setSearchPage(1);
@@ -247,7 +308,10 @@ export function DiscoverView({
                   key={opt.id}
                   type="button"
                   className={`filter-pill ${filter === opt.id ? "active" : ""}`}
-                  onClick={() => setFilter(opt.id)}
+                  onClick={() => {
+                    setFilter(opt.id);
+                    setSearchPage(1);
+                  }}
                 >
                   {opt.label}
                 </button>

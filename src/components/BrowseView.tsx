@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
+import { saveLastBrowseUrl } from "@/lib/navigation-history";
 import type {
   AvailabilityFilter,
   BrowseMediaType,
@@ -142,6 +143,11 @@ export function BrowseView({
   const [error, setError] = useState<string | null>(initialError);
   const [filtersOpen, setFiltersOpen] = useState(true);
   const reqCounterRef = useRef(0);
+
+  useEffect(() => {
+    const qs = buildQueryString(filters);
+    saveLastBrowseUrl(qs ? `/browse?${qs}` : "/browse");
+  }, [filters]);
 
   async function applyFilters(
     next: BrowseFilterState,
